@@ -457,7 +457,7 @@ def detect_member_indent(text, start, end):
 
 # Per-request vLLM thinking budgets exposed as OpenCode model variants.
 # Base model (no variant) leaves thinking_token_budget unset (unlimited).
-THINKING_TOKEN_BUDGETS = (2048, 4096, 8192, 32768)
+THINKING_TOKEN_BUDGETS = (2048, 4096, 8192, 32768, 65536)
 
 
 def render_block(ids, url, base_indent, trailing):
