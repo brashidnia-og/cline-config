@@ -14,7 +14,9 @@ Goal: complete large investigations through many bounded cycles, writing durable
 
 ## Subagent fan-out
 
-Follow `00-core-global` Skill execution modes. Under **Delegated**:
+**Standalone fallback:** If `00-core-global` is unavailable, use Solo unless the user allows delegation and the harness exposes the needed role/tools. Keep decisions and durable state on the primary; delegate only independent read-only work, preserve user changes, honor permissions and explicit model selection. Perform unavailable roles inline; never invent tools or bypass read-only mode.
+
+When loaded, follow `00-core-global` Skill execution modes. Under **Delegated**:
 - Each cycle: `@explore` (or `@debugger` / `@scout` / `@db-reader` / `@security-auditor` when that matches the target) for the **one** bounded investigation target.
 - `@orchestrator` only to schedule **independent** read-only targets — not to implement and not to run competing domain skills in parallel.
 - Brief children with only the store slices they need; do **not** dump the whole `.ai/analysis/` tree into every child.
@@ -31,7 +33,7 @@ If resuming, scope recovery to the named project/task. Read the supplied handoff
 
 Immediately load `persistent-analysis-store` and use `.ai/analysis/` as durable memory for the rest of the task.
 
-Optionally load **one** domain skill that matches the objective (for example `architecture-review`, `deep-debugging`, `change-planning`, or `security-audit-core` + one stack audit skill). Do not load multiple competing domain skills in one pass.
+Optionally load **one installed** domain skill that matches the objective (for example `architecture-review`, `deep-debugging`, `change-planning`, or `security-audit-core` + one stack audit skill). Do not load multiple competing domain skills in one pass.
 
 ## 2. Investigation cycle
 
@@ -85,6 +87,6 @@ When investigation coverage is sufficient for the objective:
 - consolidate contradictions in the store,
 - synthesize from accumulated docs (not only the last files read),
 - write or revise `IMPLEMENTATION_PLAN.md` when the objective includes a plan,
-- apply the profile universal quality gate before the final answer.
+- apply the profile universal quality gate when loaded; otherwise check scope, evidence, actual verification, safety and unresolved coverage before reporting.
 
 Report what was verified, what remains open, and which store paths hold the durable record.

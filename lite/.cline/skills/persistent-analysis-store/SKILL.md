@@ -13,7 +13,9 @@ Goal: keep durable, revisable repository knowledge on disk so many investigation
 
 ## Subagent fan-out
 
-Follow `00-core-global` Skill execution modes. Under **Delegated**, `@explore` may help map dirs into `COVERAGE.md` notes and `@docs-writer` may compress prose the primary then pastes—but **only the primary** creates/rewrites `STATE.md` and resolves contradictions. Never parallel writers of the same store files. Under **Solo**/Cline Research-assist, the primary owns all store I/O.
+**Standalone fallback:** If `00-core-global` is unavailable, use Solo unless the user allows delegation and the harness exposes the needed role/tools. Keep decisions and durable state on the primary; delegate only independent read-only work, preserve user changes, honor permissions and explicit model selection. Perform unavailable roles inline; never invent tools or bypass read-only mode.
+
+When loaded, follow `00-core-global` Skill execution modes. Under **Delegated**, `@explore` may help map dirs into `COVERAGE.md` notes and `@docs-writer` may compress prose the primary then pastes—but **only the primary** creates/rewrites `STATE.md` and resolves contradictions. Never parallel writers of the same store files. Under **Solo**/Cline Research-assist, the primary owns all store I/O.
 
 ## 1. Workspace
 

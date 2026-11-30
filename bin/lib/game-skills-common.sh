@@ -95,9 +95,9 @@ install_game_skills_to_dir() {
     for skill in "${GAME_SKILLS[@]}" "${CURSOR_FULL_REVIEW_SKILLS[@]}"; do
         source="${source_root}/${skill}"
         target="${dest}/${skill}"
-        [[ -f "${source}/SKILL.md" ]] || die "game skill missing: ${source}/SKILL.md"
+        [[ -f "${source}/SKILL.md" ]] || die "full-only Cursor skill missing: ${source}/SKILL.md"
         if [[ -e "$target" && ! -f "${target}/${GAME_SKILL_MARKER}" ]]; then
-            info "  game skills: leaving unmarked ${target} untouched"
+            info "  full-only Cursor skills: leaving unmarked ${target} untouched"
             continue
         fi
         if [[ "$profile" != "full" ]]; then
@@ -106,7 +106,7 @@ install_game_skills_to_dir() {
                     info "  [dry-run] remove managed ${target}"
                 else
                     rm -rf -- "$target"
-                    info "  game skills: removed managed ${target}"
+                    info "  full-only Cursor skills: removed managed ${target}"
                 fi
             fi
             continue

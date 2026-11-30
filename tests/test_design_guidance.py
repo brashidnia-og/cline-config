@@ -144,6 +144,14 @@ class SourceTreeTests(unittest.TestCase):
                     source.read_bytes(), counterpart.read_bytes(),
                     f"{skill}: {relative} differs between full and lite")
 
+    def test_new_cursor_skills_have_standalone_fallbacks(self):
+        for name in ("architecture-review", "bugbot-review", "test-engineering",
+                     "checkpointed-analysis", "persistent-analysis-store"):
+            text = (ROOT / "full" / ".cline" / "skills" / name / "SKILL.md").read_text()
+            self.assertIn("Standalone fallback", text, name)
+            self.assertIn("unavailable", text, name)
+            self.assertIn("Solo", text, name)
+
     def test_pstack_candidate_evals(self):
         for name in PSTACK_SKILLS:
             for profile in ("full", "lite"):
@@ -597,6 +605,15 @@ class ShellRendererTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertEqual(before, self.snapshot_tree(), "dry run must not change any file")
 
+    @unittest.skipUnless(os.name == "posix", "POSIX executable script")
+    def test_cursor_cleanup_is_directly_executable(self):
+        script = ROOT / "bin" / "cursor-shared-skill-cleanup.sh"
+        self.assertTrue(script.stat().st_mode & 0o111, "cleanup script lost executable mode")
+        result = subprocess.run([str(script), "--help"], env=self.env,
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("Usage:", result.stdout)
+
     def test_cursor_downgrade_cleanup_preserves_personal_directories(self):
         skills = self.home / ".cursor" / "skills"
         skills.mkdir(parents=True)
@@ -636,7 +653,7 @@ class ShellRendererTests(unittest.TestCase):
         for name in PSTACK_SKILLS | {"architecture-review", "bugbot-review", "test-engineering"}:
             self.assertFalse((skills / name).exists(), name)
         self.assertTrue((skills / "cli-subagent-progress-logging").exists(),
-                        "cleanup must not touch skills outside its explicit design allowlist")
+                        "cleanup must not touch skills outside its explicit allowlist")
         self.assertFalse((skills / "state-machine-design").exists())
         self.assertFalse((skills / "decorator-pattern").exists())
         for name in PATTERN_SKILLS:
@@ -741,7 +758,8 @@ class PythonRendererTests(unittest.TestCase):
         self.assertIn(AGENT_MARKER, (claude_agents / "architecture-reviewer.md").read_text())
 
         self.assertEqual("private\n", (private_skill / "SKILL.md").read_text())
-        self.assertEqual(44, len(list((self.home / ".agents" / "skills").glob("*/SKILL.md"))))
+        self.assertEqual(FULL_SKILLS | {"private-skill"},
+                         {skill.parent.name for skill in (self.home / ".agents" / "skills").glob("*/SKILL.md")})
 
         delegation = (self.home / ".hermes" / "skills" / "cline-config-delegation" / "SKILL.md").read_text()
         self.assertIn("## architecture-reviewer", delegation)
@@ -761,6 +779,8 @@ class PythonRendererTests(unittest.TestCase):
         self.assertEqual("private\n", (private_skill / "SKILL.md").read_text())
         self.assertNotIn("## architecture-reviewer",
                          (self.home / ".hermes" / "skills" / "cline-config-delegation" / "SKILL.md").read_text())
+        self.assertEqual(LITE_SKILLS | {"private-skill"},
+                         {skill.parent.name for skill in (self.home / ".agents" / "skills").glob("*/SKILL.md")})
 
 
 if __name__ == "__main__":
