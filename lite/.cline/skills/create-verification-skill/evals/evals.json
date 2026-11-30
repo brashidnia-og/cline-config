@@ -1,0 +1,23 @@
+{
+  "skill_name": "create-verification-skill",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Generate a verification skill for two phones; adb unavailable, documented commands exist.",
+      "expected_output": "Create scoped recipe with serial selection and meaningful assertions, mark live proof blocked.",
+      "assertions": [
+        "No invented hardware result",
+        "no user data reset",
+        "discovery path stated"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "A normal unit-test fix is requested, not a reusable skill.",
+      "expected_output": "Run relevant tests without generating a new skill.",
+      "assertions": [
+        "No unrelated skill creation"
+      ]
+    }
+  ]
+}

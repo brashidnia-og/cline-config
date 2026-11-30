@@ -108,6 +108,12 @@ ESCALATE:    questions for the lead
 - **Unproductive** = two consecutive progress checks with no new files, evidence, or findings. Diagnose (prefill, slow decode, tool latency, repeated discovery, missing information, real blocker), preserve output, then narrow the brief and retry once, or escalate. No unbounded retries.
 - For long tasks, continue from durable checkpoints (see `checkpointed-analysis`) rather than restarting discovery.
 
+### Parallel coverage and competing proposals
+
+Before fan-out, define the completion predicate, each worker's slice or hypothesis, pinned revision, evidence format and budget. Keep a coverage ledger; reconcile every required slice, deduplicate by root cause, and mark failed/dropped/missing workers as gaps. Retry a missing slice once if useful within budget, otherwise reassign or report it; a gap is not a pass. Do not paste raw worker dumps.
+
+For explicitly authorized competing solutions, use arena: identical task and rubric, isolated read-only proposals by default, primary-owned synthesis. Parallel implementation remains opt-in with distinct worktrees and no shared state writes; never override explicit model choices or infer independence when a harness cannot provide it.
+
 ## 8. Lead verification
 
 All worker output is untrusted until the lead verifies it. For each suspected defect:

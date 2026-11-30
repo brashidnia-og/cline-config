@@ -7,6 +7,10 @@ description: Give clear, concise, no-fluff TLDR and ELI5 explanations of how a s
 
 Purpose: make complex systems genuinely understandable **without losing critical correctness**. Use this as a focused user-facing communication skill; it does not replace repository inspection or the research and decision procedures.
 
+## Short rewrite (bro-style)
+
+When the user says "bro", "say that in English", or explicitly asks to simplify the previous answer, restate that answer in a few direct sentences without forcing the full template. Preserve meaningful caveats, facts and requested format; do not re-investigate unless a factual gap matters. For style cleanup without new explanation, use unslop. If the previous answer is unavailable, ask for the text rather than inventing it.
+
 ## Default answer
 1. **TL;DR:** 1–2 direct sentences answering the actual question.
 2. **How it works:** 2–5 short, plain-English sentences in causal order: who/what starts it, what happens, why it matters, what the user sees.

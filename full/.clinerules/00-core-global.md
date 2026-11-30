@@ -68,6 +68,10 @@ For a vague feature or ticket, invoke `define-task-requirements` before making a
 
 For consequential unknowns, load `evidence-driven-research` rather than speculative broad context dumps. For material choices use `engineering-decision-analysis` (hard constraints, alternatives, opportunity cost, reversibility, evidence and disconfirming tests); skip costly deliberation for trivial reversible changes. When users ask "how does X work?", "how will Y work?", "ELI5" or "TLDR", use `explain-clearly`: answer first in plain English, then explain causal steps and give a concrete scenario or clearly bounded analogy. Keep user-facing updates no-fluff and truthful; do not claim proposed behavior already exists. `agent-skill-evaluation` is for benchmarking skills/models, not routine feature execution.
 
+## Selective improvement routing
+
+Load only the relevant skill, not the whole catalog. Use unslop for requested prose cleanup, historical-decision-analysis for documented rationale, blast-radius for material downstream contract risks, and adversarial-review for requested or consequential proof-based challenge. Use arena only with explicit authorization for competing solutions; respect existing ownership, safety and model selection. Use correct for scoped recurring failure classes, reflect when asked to extract session lessons, and create-verification-skill when asked to create reusable project checks. Review/analysis remains read-only; no automatic skill edits, global installation or new approval bypasses. Skip these workflows for trivial changes.
+
 ## Task contract
 
 For every non-trivial task, establish before substantial work:

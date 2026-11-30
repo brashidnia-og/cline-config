@@ -1,0 +1,23 @@
+{
+  "skill_name": "blast-radius",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Change a wire enum used by old mobile clients and a second repo.",
+      "expected_output": "Trace consumers, test a pinned old decoder if available, separate unknown external callers.",
+      "assertions": [
+        "Mixed-version scenario",
+        "safety assumption",
+        "evidence level"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Rename a private local variable; no behavior change.",
+      "expected_output": "Skip expensive impact workflow.",
+      "assertions": [
+        "No broad investigation"
+      ]
+    }
+  ]
+}

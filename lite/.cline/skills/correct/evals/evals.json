@@ -1,0 +1,24 @@
+{
+  "skill_name": "correct",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Two PRs introduced a duplicate send because callers bypassed the same retry owner. Review only.",
+      "expected_output": "Propose a bounded enforcement at the highest practical layer with evidence and validation; no edits.",
+      "assertions": [
+        "Two examples grouped",
+        "valid paths considered",
+        "review remains read-only"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "One typo was corrected. Refactor the entire app to prevent typos?",
+      "expected_output": "Avoid treating one trivial mistake as systemic; suggest a proportionate check only if warranted.",
+      "assertions": [
+        "No broad refactor",
+        "no unauthorized CI change"
+      ]
+    }
+  ]
+}

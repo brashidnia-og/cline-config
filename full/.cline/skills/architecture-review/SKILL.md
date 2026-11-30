@@ -9,7 +9,9 @@ Goal: produce an implementation-ready design grounded in the actual repository a
 
 ## Subagent fan-out
 
-Follow `00-core-global` Skill execution modes. Under **Delegated**:
+**Standalone fallback:** If `00-core-global` is unavailable, use Solo unless the user allows delegation and the harness exposes the needed role/tools. Keep decisions and durable state on the primary; delegate only independent read-only work, preserve user changes, honor permissions and explicit model selection. Perform unavailable roles inline; never invent tools or bypass read-only mode.
+
+When loaded, follow `00-core-global` Skill execution modes. Under **Delegated**:
 - `@explore` — as-is map of relevant modules/flows.
 - `@db-reader` — schema/data-path inventory when persistence matters.
 - `@security-auditor` — trust-boundary skim (findings digest only).
@@ -46,6 +48,8 @@ For each important piece of state identify:
 - trust boundary.
 
 Trace the end-to-end control/data flow from entry point to durable/external effects.
+
+For cross-boundary contracts, sketch the proposed service/module interfaces, message or data shapes, signatures and representative call flow before implementation. Delegate code-level shape selection to design-for-change; reuse its handoff rather than adding a second design artifact.
 
 ## 3. Failure and consistency model
 
@@ -135,4 +139,4 @@ Avoid vague steps such as “update backend” or “add tests”. Make each ste
 
 ## 10. Final gate
 
-Apply the universal quality gate and additional plan gate from `00-core-global`. Premortem for hidden dependencies, partial failure, concurrency/rollback, mixed versions, missed trust boundaries, and unnecessary abstractions. Label assumptions and unresolved decisions.
+Apply the universal quality gate and additional plan gate from `00-core-global` when loaded. Otherwise check requested scope and acceptance criteria, actual repository evidence, compatibility and validation plan, safety/permissions and unresolved risks; do not claim a plan is implemented. Premortem for hidden dependencies, partial failure, concurrency/rollback, mixed versions, missed trust boundaries, and unnecessary abstractions. Label assumptions and unresolved decisions.

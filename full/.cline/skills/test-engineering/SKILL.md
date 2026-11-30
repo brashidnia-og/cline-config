@@ -9,7 +9,9 @@ Goal: build tests that meaningfully falsify incorrect implementations and remain
 
 ## Subagent fan-out
 
-Follow `00-core-global` Skill execution modes. Under **Delegated**: `@test-runner` / `@bash` for suite runs (failure digests); `@debugger` for flake causal sketches; `@browser-tester` for E2E evidence; `@db-reader` / `@explore` for schema and writers under test. Primary chooses test level, “don’t mock the SUT,” and the prove/unverified report. Under **Solo**/Research-assist, stay on the primary (Cline: search only).
+**Standalone fallback:** If `00-core-global` is unavailable, use Solo unless the user allows delegation and the harness exposes the needed role/tools. Keep decisions and durable state on the primary; delegate only independent read-only work, preserve user changes, honor permissions and explicit model selection. Perform unavailable roles inline; never invent tools or bypass read-only mode.
+
+When loaded, follow `00-core-global` Skill execution modes. Under **Delegated**: `@test-runner` / `@bash` for suite runs (failure digests); `@debugger` for flake causal sketches; `@browser-tester` for E2E evidence; `@db-reader` / `@explore` for schema and writers under test. Primary chooses test level, “don’t mock the SUT,” and the prove/unverified report. Under **Solo**/Research-assist, stay on the primary (Cline: search only).
 
 ## 1. Start from behavior/invariants
 
@@ -125,8 +127,10 @@ Order tests to discover risk cheaply:
 - module suite,
 - broader suite/E2E when warranted.
 
+For bug fixes, when feasible run the focused regression against the old behavior before changing production code, confirm it fails for the intended reason, then rerun the same assertion after the fix. Record revision, exact commands and meaningful failure/pass output. If a pre-fix run is unavailable, use a safe isolated old revision or negative control when practical, otherwise label missing failing-before evidence. Prefer the closest executable check over brittle tests or invented harnesses; never weaken assertions to manufacture a pass.
+
 ## 10. Final gate
 
-Apply the universal quality gate from `00-core-global`. Confirm tests would fail on incorrect implementations, mocks do not hide the behavior under test, and coverage was not weakened to pass.
+Apply the universal quality gate from `00-core-global` when loaded. Otherwise check requested acceptance criteria, actual test commands/results, regression assertions, safety and remaining untested behavior. Confirm tests would fail on incorrect implementations, mocks do not hide the behavior under test, and coverage was not weakened to pass.
 
 Report exactly what the tests prove and what remains unverified.

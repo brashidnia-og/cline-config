@@ -1,0 +1,24 @@
+{
+  "skill_name": "unslop",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "/unslop: We leveraged a robust system to ensure seamless delivery. Retry is unverified; 2 of 3 tests passed.",
+      "expected_output": "Concise rewrite preserving the unverified retry and test count.",
+      "assertions": [
+        "No invented success",
+        "caveats retained",
+        "no filler"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Return only this JSON: {\"status\":\"unknown\"}",
+      "expected_output": "Return exact JSON; no prose rewrite.",
+      "assertions": [
+        "Format respected",
+        "no extra claims"
+      ]
+    }
+  ]
+}

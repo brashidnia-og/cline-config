@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Explicit managed-only cleanup for the shared skills introduced by the
-# design rollouts (the explicit allowlist below).
+# Explicit managed-only cleanup for the design and integration rollout
+# skills (including the full-only review/test skills in the allowlist).
 #
-# Why this exists: Cursor's shared-skill loop only installs the names its
-# own revision knows, so downgrading to a previous revision and reinstalling
-# does NOT remove the newer shared skills — the older installer never
-# implemented that cleanup. Run this script after such a downgrade.
+# Why this exists: Cursor's installer only knows the names in its own
+# revision. Reinstalling an older revision may leave newer managed skills
+# behind. Run this script when intentionally removing the allowlisted skills
+# after a downgrade; it removes all matching managed names, not just new ones.
 #
 # Scope: it touches ONLY the directories in that allowlist, and removes a
 # directory ONLY when it carries the cline-config managed marker. Unmarked
@@ -18,6 +18,19 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/install-common.sh"
 
 CURSOR_SHARED_SKILL_CLEANUP_NAMES=(
+  unslop
+  correct
+  reflect
+  adversarial-review
+  arena
+  blast-radius
+  create-verification-skill
+  historical-decision-analysis
+  checkpointed-analysis
+  persistent-analysis-store
+  architecture-review
+  bugbot-review
+  test-engineering
   adapter-pattern
   dependency-injection
   pipeline-and-chain-of-responsibility
@@ -45,8 +58,8 @@ while [[ $# -gt 0 ]]; do
       cat <<EOF
 Usage: ${0##*/} [-n|--dry-run] [DEST]
 
-Remove the cline-config managed shared-skill directories introduced by the
-design rollouts from a Cursor skills directory. Only directories
+Remove the allowlisted cline-config managed design, integration, checkpoint
+and review/test skill directories from a Cursor skills directory. Only directories
 carrying the '${CURSOR_CLEANUP_MARKER}' marker are removed; unmarked personal
 directories of the same names are preserved. DEST defaults to ~/.cursor/skills.
 With -n, print what would be removed without changing anything.
@@ -67,7 +80,7 @@ if [[ ! -d "$dest" ]]; then
   exit 0
 fi
 
-info "Cleaning managed shared Cursor skills in: ${dest}"
+info "Cleaning allowlisted managed Cursor skills in: ${dest}"
 removed=0
 for name in "${CURSOR_SHARED_SKILL_CLEANUP_NAMES[@]}"; do
   target="${dest}/${name}"

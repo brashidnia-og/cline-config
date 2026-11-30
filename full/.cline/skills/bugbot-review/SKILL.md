@@ -9,7 +9,9 @@ Review for high-confidence correctness/security/reliability defects. Do not edit
 
 ## Subagent fan-out
 
-Follow `00-core-global` Skill execution modes. Under **Delegated**:
+**Standalone fallback:** If `00-core-global` is unavailable, use Solo unless the user allows delegation and the harness exposes the needed role/tools. Keep decisions and durable state on the primary; delegate only independent read-only work, preserve user changes, honor permissions and explicit model selection. Perform unavailable roles inline; never invent tools or bypass read-only mode.
+
+When loaded, follow `00-core-global` Skill execution modes. Under **Delegated**:
 - Partition non-trivial files/hunks across one or more `@code-reviewer` children (independent slices in parallel is OK).
 - `@explore` — caller/callee and related-context maps when the diff alone is insufficient.
 - `@test-runner` / `@browser-tester` — only to confirm a suspected defect (short digests).
@@ -127,8 +129,10 @@ External evidence can strengthen a finding but cannot substitute for a reachable
 
 Run read-only/targeted validation when it materially confirms a suspected defect and is safe under command rules. Do not “fix” code just to prove a finding.
 
+For material findings where executable proof is practical, use adversarial-review for independent reproduction and lead reruns (especially contested or high-risk findings). Use blast-radius for downstream safety assumptions when the diff crosses a shared contract. Do not force extra agents or discard a conclusive static defect because hardware, credentials or a safe repro are unavailable. Keep unverified risks separate; never report an unrun check as a reproduction.
+
 ## 8. Final gate
 
-Apply the universal quality gate from `00-core-global`. Also confirm every finding has a reachable trigger and that severity/confidence are not overstated.
+Apply the universal quality gate from `00-core-global` when loaded. Otherwise check requested scope and diff coverage, evidence for each finding, safety/read-only constraints, validation actually performed and unresolved gaps. Also confirm every finding has a reachable trigger and that severity/confidence are not overstated.
 
 Use structure: Scope, Summary, Diff Coverage, Findings, Validation, Remaining uncertainty.

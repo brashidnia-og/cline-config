@@ -5,7 +5,7 @@
 # directories carrying our marker are replaced or removed; personal
 # skills are never overwritten.
 #
-# GAME_SKILLS: game-development skills, full profile only (removed on lite).
+# GAME_SKILLS and CURSOR_FULL_REVIEW_SKILLS: full profile only (removed on lite).
 # CURSOR_SHARED_SKILLS: non-game skills Cursor receives in every profile.
 
 set -euo pipefail
@@ -18,7 +18,22 @@ GAME_SKILLS=(
   godot-game-development
   game-performance-profiling
 )
+CURSOR_FULL_REVIEW_SKILLS=(
+  architecture-review
+  bugbot-review
+  test-engineering
+)
 CURSOR_SHARED_SKILLS=(
+  unslop
+  correct
+  reflect
+  adversarial-review
+  arena
+  blast-radius
+  create-verification-skill
+  historical-decision-analysis
+  checkpointed-analysis
+  persistent-analysis-store
   adapter-pattern
   dependency-injection
   pipeline-and-chain-of-responsibility
@@ -77,12 +92,12 @@ install_game_skills_to_dir() {
     local skill source target
     info "  Skills (${tool}): ${dest}/"
 
-    for skill in "${GAME_SKILLS[@]}"; do
+    for skill in "${GAME_SKILLS[@]}" "${CURSOR_FULL_REVIEW_SKILLS[@]}"; do
         source="${source_root}/${skill}"
         target="${dest}/${skill}"
-        [[ -f "${source}/SKILL.md" ]] || die "game skill missing: ${source}/SKILL.md"
+        [[ -f "${source}/SKILL.md" ]] || die "full-only Cursor skill missing: ${source}/SKILL.md"
         if [[ -e "$target" && ! -f "${target}/${GAME_SKILL_MARKER}" ]]; then
-            info "  game skills: leaving unmarked ${target} untouched"
+            info "  full-only Cursor skills: leaving unmarked ${target} untouched"
             continue
         fi
         if [[ "$profile" != "full" ]]; then
@@ -91,7 +106,7 @@ install_game_skills_to_dir() {
                     info "  [dry-run] remove managed ${target}"
                 else
                     rm -rf -- "$target"
-                    info "  game skills: removed managed ${target}"
+                    info "  full-only Cursor skills: removed managed ${target}"
                 fi
             fi
             continue
