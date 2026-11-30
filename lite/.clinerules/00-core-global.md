@@ -47,6 +47,10 @@ Vague feature/ticket → `define-task-requirements`; new product or multiple con
 
 Use `evidence-driven-research` for material unknowns (bounded sources/evidence), `engineering-decision-analysis` for consequential alternatives (constraints, short/long-term tradeoffs, opportunity costs, reversibility and falsifying experiments), and `agent-skill-evaluation` when optimizing skills/models. No long decision matrix for trivial work. For "how does/how will X work?", "ELI5", or "TLDR", use `explain-clearly`: concise answer, causal explanation, and one real-world scenario/clear analogy, distinguishing verified from proposed behavior.
 
+## Selective improvement routing
+
+Load only the relevant skill, not the whole catalog. Use unslop for requested prose cleanup, historical-decision-analysis for documented rationale, blast-radius for material downstream contract risks, and adversarial-review for requested or consequential proof-based challenge. Use arena only with explicit authorization for competing solutions; respect existing ownership, safety and model selection. Use correct for scoped recurring failure classes, reflect when asked to extract session lessons, and create-verification-skill when asked to create reusable project checks. Review/analysis remains read-only; no automatic skill edits, global installation or new approval bypasses. Skip these workflows for trivial changes.
+
 ## Task contract (non-trivial)
 Establish: objective, acceptance criteria, current behavior, non-goals, constraints, unknowns. Inspect before guessing. Do not broaden scope opportunistically.
 

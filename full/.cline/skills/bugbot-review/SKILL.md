@@ -127,6 +127,8 @@ External evidence can strengthen a finding but cannot substitute for a reachable
 
 Run read-only/targeted validation when it materially confirms a suspected defect and is safe under command rules. Do not “fix” code just to prove a finding.
 
+For material findings where executable proof is practical, use adversarial-review for independent reproduction and lead reruns (especially contested or high-risk findings). Use blast-radius for downstream safety assumptions when the diff crosses a shared contract. Do not force extra agents or discard a conclusive static defect because hardware, credentials or a safe repro are unavailable. Keep unverified risks separate; never report an unrun check as a reproduction.
+
 ## 8. Final gate
 
 Apply the universal quality gate from `00-core-global`. Also confirm every finding has a reachable trigger and that severity/confidence are not overstated.

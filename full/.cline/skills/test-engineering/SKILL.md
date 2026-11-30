@@ -125,6 +125,8 @@ Order tests to discover risk cheaply:
 - module suite,
 - broader suite/E2E when warranted.
 
+For bug fixes, when feasible run the focused regression against the old behavior before changing production code, confirm it fails for the intended reason, then rerun the same assertion after the fix. Record revision, exact commands and meaningful failure/pass output. If a pre-fix run is unavailable, use a safe isolated old revision or negative control when practical, otherwise label missing failing-before evidence. Prefer the closest executable check over brittle tests or invented harnesses; never weaken assertions to manufacture a pass.
+
 ## 10. Final gate
 
 Apply the universal quality gate from `00-core-global`. Confirm tests would fail on incorrect implementations, mocks do not hide the behavior under test, and coverage was not weakened to pass.

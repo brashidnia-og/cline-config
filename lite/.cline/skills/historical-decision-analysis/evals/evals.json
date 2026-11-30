@@ -1,0 +1,23 @@
+{
+  "skill_name": "historical-decision-analysis",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Why was this fallback added? A PR mentions old client compatibility, later code still includes it.",
+      "expected_output": "Cite record, distinguish original motivation from current validity.",
+      "assertions": [
+        "Chronology",
+        "no guessed author intent",
+        "no edits"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "History is shallow and no PR access exists.",
+      "expected_output": "Report missing history and clearly labeled hypotheses.",
+      "assertions": [
+        "No invented commits or motives"
+      ]
+    }
+  ]
+}

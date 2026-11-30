@@ -19,6 +19,10 @@ For each area being touched, answer:
 - **State owners** — who owns each piece of state (source of truth), and where its effects occur.
 - **Reasons to change** — why each part exists, so independent variation can be separated from shared behavior.
 
+## Interface sketch before implementation
+
+For real boundary changes, sketch the minimal public types/data shapes, function signatures, module ownership and one example caller before production edits. Compare a second viable shape when the choice is consequential; prefer one owner per state and the least caller knowledge. Mark sketches as proposed, check existing language conventions and callers, and record the chosen sketch in the existing design handoff (not a new plan). Avoid ceremonial interfaces for trivial edits.
+
 ## 3. Separate independent variation
 Do not force discovery, authentication, transport, and lifecycle into one universal interface. Compare only genuinely viable options:
 

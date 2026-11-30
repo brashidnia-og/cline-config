@@ -47,6 +47,8 @@ For each important piece of state identify:
 
 Trace the end-to-end control/data flow from entry point to durable/external effects.
 
+For cross-boundary contracts, sketch the proposed service/module interfaces, message or data shapes, signatures and representative call flow before implementation. Delegate code-level shape selection to design-for-change; reuse its handoff rather than adding a second design artifact.
+
 ## 3. Failure and consistency model
 
 Define as applicable:

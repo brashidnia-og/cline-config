@@ -18,6 +18,19 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/lib/install-common.sh"
 
 CURSOR_SHARED_SKILL_CLEANUP_NAMES=(
+  unslop
+  correct
+  reflect
+  adversarial-review
+  arena
+  blast-radius
+  create-verification-skill
+  historical-decision-analysis
+  checkpointed-analysis
+  persistent-analysis-store
+  architecture-review
+  bugbot-review
+  test-engineering
   adapter-pattern
   dependency-injection
   pipeline-and-chain-of-responsibility

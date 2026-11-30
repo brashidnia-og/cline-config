@@ -1,0 +1,24 @@
+{
+  "skill_name": "arena",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Run an arena with two available models to propose a queue design; no write permission.",
+      "expected_output": "Independent read-only proposals, shared rubric, lead synthesis and stated validation limits.",
+      "assertions": [
+        "Actual model binding",
+        "no canonical edits",
+        "hard gates"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Implement a one-line typo fix; do not use subagents.",
+      "expected_output": "Skip arena and fix directly.",
+      "assertions": [
+        "No competing workers",
+        "honors solo"
+      ]
+    }
+  ]
+}

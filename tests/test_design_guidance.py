@@ -35,6 +35,17 @@ PATTERN_SKILLS = {
     "transactional-outbox", "cache-design", "dependency-injection",
 }
 
+PSTACK_SKILLS = {
+    "unslop",
+    "correct",
+    "reflect",
+    "adversarial-review",
+    "arena",
+    "blast-radius",
+    "create-verification-skill",
+    "historical-decision-analysis",
+}
+
 FULL_SKILLS = {
     "architecture-review", "backend-security-audit", "bugbot-review",
     "build-3d-game-characters", "checkpointed-analysis",
@@ -49,7 +60,7 @@ FULL_SKILLS = {
     "build-from-requirements", "product-builder",
     "android-wireless-adb", "evidence-driven-research", "engineering-decision-analysis",
     "agent-skill-evaluation", "explain-clearly",
-} | PATTERN_SKILLS
+} | PATTERN_SKILLS | PSTACK_SKILLS
 LITE_SKILLS = {
     "change-planning", "checkpointed-analysis",
     "cli-subagent-progress-logging", "decorator-pattern", "deep-debugging", "design-for-change",
@@ -58,7 +69,7 @@ LITE_SKILLS = {
     "define-product-requirements", "build-from-requirements", "product-builder",
     "android-wireless-adb", "evidence-driven-research", "engineering-decision-analysis",
     "agent-skill-evaluation", "explain-clearly",
-} | PATTERN_SKILLS
+} | PATTERN_SKILLS | PSTACK_SKILLS
 FULL_AGENTS = [
     "explore", "general", "planner", "architecture-reviewer",
     "code-reviewer", "security-auditor", "debugger", "test-runner",
@@ -78,6 +89,7 @@ SHARED_SKILLS = [
     "evidence-driven-research", "engineering-decision-analysis",
     "agent-skill-evaluation", "explain-clearly", "android-wireless-adb",
     *sorted(PATTERN_SKILLS),
+    *sorted(PSTACK_SKILLS),
 ]
 HANDOFF_FIELDS = [
     "schema_version", "task_id", "role", "mode", "objective", "depends_on",
@@ -132,6 +144,16 @@ class SourceTreeTests(unittest.TestCase):
                     source.read_bytes(), counterpart.read_bytes(),
                     f"{skill}: {relative} differs between full and lite")
 
+    def test_pstack_candidate_evals(self):
+        for name in PSTACK_SKILLS:
+            for profile in ("full", "lite"):
+                path = ROOT / profile / ".cline" / "skills" / name / "evals" / "evals.json"
+                data = json.loads(path.read_text())
+                self.assertEqual(name, data["skill_name"])
+                self.assertEqual([1, 2], [case["id"] for case in data["evals"]])
+                for case in data["evals"]:
+                    self.assertTrue(case["prompt"] and case["expected_output"] and case["assertions"])
+
     def test_intended_skill_membership(self):
         full_tree = ROOT / "full" / ".cline" / "skills"
         lite_tree = ROOT / "lite" / ".cline" / "skills"
@@ -139,8 +161,8 @@ class SourceTreeTests(unittest.TestCase):
                          {p.name for p in full_tree.iterdir() if (p / "SKILL.md").is_file()})
         self.assertEqual(LITE_SKILLS,
                          {p.name for p in lite_tree.iterdir() if (p / "SKILL.md").is_file()})
-        self.assertEqual(43, len(FULL_SKILLS))
-        self.assertEqual(28, len(LITE_SKILLS))
+        self.assertEqual(51, len(FULL_SKILLS))
+        self.assertEqual(36, len(LITE_SKILLS))
 
     def test_hermes_game_skill_evaluations_and_references(self):
         # Fixtures document candidate behaviors, not measured model improvements.
@@ -499,14 +521,16 @@ class ShellRendererTests(unittest.TestCase):
         self.assertIn(AGENT_MARKER, arch_text)
 
         oc_skills = self.home / "occonfig" / "skills"
-        self.assertEqual(43, len([p for p in oc_skills.iterdir() if p.is_dir()]))
+        self.assertEqual(51, len([p for p in oc_skills.iterdir() if p.is_dir()]))
         self.assertTrue((oc_skills / "design-for-change" / "references" / "design-handoff.md").is_file())
         self.assertTrue((self.home / ".cline" / "skills" / "polymorphism-and-strategy" / "SKILL.md").is_file())
 
         cursor_skills = self.home / ".cursor" / "skills"
         managed = [p for p in cursor_skills.iterdir()
                    if p.is_dir() and (p / SKILL_DIR_MARKER).is_file()]
-        self.assertEqual(30, len(managed), "full Cursor = 6 game + 24 shared skills")
+        self.assertEqual(43, len(managed), "full Cursor = 9 full-only + 34 shared skills")
+        for name in PSTACK_SKILLS | {"checkpointed-analysis", "persistent-analysis-store", "architecture-review", "bugbot-review", "test-engineering"}:
+            self.assertTrue((cursor_skills / name / "SKILL.md").is_file(), name)
         for name in ("design-for-change", "polymorphism-and-strategy",
                      "state-machine-design", "subagent-model-routing", "cli-subagent-progress-logging"):
             self.assertTrue((cursor_skills / name / "SKILL.md").is_file(),
@@ -544,12 +568,16 @@ class ShellRendererTests(unittest.TestCase):
         oc_agents = self.home / "occonfig" / "agents"
         self.assertEqual(8, len(list(oc_agents.glob("*.md"))))
         self.assertFalse((oc_agents / "architecture-reviewer.md").exists())
-        self.assertEqual(28, len([p for p in (self.home / "occonfig" / "skills").iterdir() if p.is_dir()]))
+        self.assertEqual(36, len([p for p in (self.home / "occonfig" / "skills").iterdir() if p.is_dir()]))
 
         cursor_skills = self.home / ".cursor" / "skills"
         managed = [p.name for p in cursor_skills.iterdir()
                    if p.is_dir() and (p / SKILL_DIR_MARKER).is_file()]
-        self.assertEqual(24, len(managed), "lite keeps exactly the shared Cursor skills")
+        self.assertEqual(34, len(managed), "lite keeps exactly the shared Cursor skills")
+        for name in PSTACK_SKILLS | {"checkpointed-analysis", "persistent-analysis-store"}:
+            self.assertIn(name, managed)
+        for name in ("architecture-review", "bugbot-review", "test-engineering"):
+            self.assertNotIn(name, managed)
         for game_skill in ("gameplay-code-quality", "godot-game-development",
                            "game-performance-profiling", "build-3d-game-characters",
                            "game-reference-to-spec", "derive-3d-character-specs"):
@@ -605,6 +633,8 @@ class ShellRendererTests(unittest.TestCase):
         self.assertTrue(personal_other.exists(), "unrelated personal skill must survive cleanup")
         self.assertFalse((skills / "polymorphism-and-strategy").exists())
         self.assertFalse((skills / "subagent-model-routing").exists())
+        for name in PSTACK_SKILLS | {"architecture-review", "bugbot-review", "test-engineering"}:
+            self.assertFalse((skills / name).exists(), name)
         self.assertTrue((skills / "cli-subagent-progress-logging").exists(),
                         "cleanup must not touch skills outside its explicit design allowlist")
         self.assertFalse((skills / "state-machine-design").exists())

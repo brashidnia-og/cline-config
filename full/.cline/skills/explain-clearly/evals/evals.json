@@ -50,6 +50,16 @@
         "Differences made accessible",
         "No inaccurate delivery guarantees"
       ]
+    },
+    {
+      "id": 6,
+      "prompt": "bro, explain your previous response in normal English: the retry path is unverified.",
+      "expected_output": "Short restatement preserving the uncertainty, without a forced template.",
+      "assertions": [
+        "Concise",
+        "Preserves uncertainty",
+        "No invented evidence"
+      ]
     }
   ]
 }
