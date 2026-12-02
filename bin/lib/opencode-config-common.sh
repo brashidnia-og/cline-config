@@ -19,17 +19,23 @@ set -euo pipefail
 OC_CONFIG_NAME="opencode.jsonc"
 OC_TIMEOUT=10
 
-# refresh_opencode_models <dry_run:0|1> <strict:0|1> <llm_url>
+# refresh_opencode_models <dry_run:0|1> <strict:0|1> <llm_url> [output_limit]
 #
 # strict=1 (standalone): any failure (missing python3, editor swap file,
 # unreachable endpoint, 0 models, unparseable file, failed validation or
 # write) exits non-zero via die(), leaving the existing file untouched.
 # strict=0 (embedded in install-full/lite): the same failures print a warning
 # and return 0 so the rest of the install completes.
+#
+# output_limit: default for the per-model "limit.output" written next to a
+# discovered context (0/unset = built-in default 32768; the backends report
+# no output cap, and 32768 matches OpenCode's own fallback for custom
+# models, so behavior is unchanged for the output budget).
 refresh_opencode_models() {
   local dry_run="${1:-0}"
   local strict="${2:-1}"
   local url="${3:-}"
+  local output_limit="${4:-0}"
 
   if [[ -z "$url" ]]; then
     if [[ "$strict" == "1" ]]; then
@@ -71,15 +77,34 @@ refresh_opencode_models() {
   # 3 bad response/zero models, 4 file structure not mergeable,
   # 5 post-validation failed, 6 backup/write failed.
   #
+  # Per-model context limits are discovered best-effort via model-discovery.py
+  # (sibling file): a failure there only means "no limit written", never an
+  # aborted refresh.
+  #
   # Capture via a temp file instead of nesting the heredoc in $(): bash 3.2
   # (macOS /bin/bash) misparses parentheses inside heredocs inside command
   # substitutions as shell syntax.
-  local out rc out_file
+  local out rc out_file disc_file disc_py
   out_file="$(mktemp)"
-  # Capture path in trap string — local out_file is unset when RETURN fires under set -u.
+  disc_file="none"
+  disc_py="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/model-discovery.py"
+  if [[ -f "$disc_py" ]]; then
+    disc_file="$(mktemp)"
+    if ! python3 "$disc_py" --url "$url" --timeout "$OC_TIMEOUT" >"$disc_file" 2>/dev/null; then
+      rm -f "$disc_file"
+      disc_file="none"
+    fi
+  fi
+  # Capture paths in the trap string — expand the values now, not when
+  # RETURN fires. "none" is a sentinel, not a path: never put it in an
+  # rm -f (that would delete a literal ./none in the caller's CWD).
   # shellcheck disable=SC2064
-  trap "rm -f '${out_file}'" RETURN
-  python3 - "$target" "$url" "$dry_run" "$OC_TIMEOUT" >"$out_file" 2>&1 <<'PY' && rc=0 || rc=$?
+  if [[ "$disc_file" == "none" ]]; then
+    trap "rm -f '${out_file}'" RETURN
+  else
+    trap "rm -f '${out_file}' '${disc_file}'" RETURN
+  fi
+  python3 - "$target" "$url" "$dry_run" "$OC_TIMEOUT" "$output_limit" "$disc_file" >"$out_file" 2>&1 <<'PY' && rc=0 || rc=$?
 import datetime
 import json
 import os
@@ -460,10 +485,14 @@ def detect_member_indent(text, start, end):
 THINKING_TOKEN_BUDGETS = (2048, 4096, 8192, 32768, 65536)
 
 
-def render_block(ids, url, base_indent, trailing):
+def render_block(ids, url, base_indent, trailing, limits=None):
     """The marker-wrapped provider.local-llm block, at base_indent (the indent
     of the 'local-llm' key line). trailing adds a comma after the block when
-    another provider member follows it."""
+    another provider member follows it. limits is {model-id: {"context": int,
+    "output": int}} for models whose token limits were discovered; models
+    without a discovered limit render without a limit key (OpenCode's own
+    fallbacks apply to those)."""
+    limits = limits or {}
     c1 = base_indent + "  "
     c2 = base_indent + "    "
     c3 = base_indent + "      "
@@ -487,6 +516,13 @@ def render_block(ids, url, base_indent, trailing):
         lines.append(c2 + json.dumps(mid) + ": {")
         lines.append(c3 + '"name": ' + json.dumps(mid) + ",")
         lines.append(c3 + '"reasoning": true,')
+        if mid in limits:
+            # limit.context drives OpenCode's compaction point; limit.output is
+            # a client-side budget (OpenCode caps it at 32k regardless).
+            lines.append(c3 + '"limit": {')
+            lines.append(c4 + '"context": ' + str(limits[mid]["context"]) + ",")
+            lines.append(c4 + '"output": ' + str(limits[mid]["output"]))
+            lines.append(c3 + "},")
         lines.append(c3 + '"variants": {')
         for bidx, budget in enumerate(THINKING_TOKEN_BUDGETS):
             bcomma = "," if bidx < len(THINKING_TOKEN_BUDGETS) - 1 else ""
@@ -501,13 +537,13 @@ def render_block(ids, url, base_indent, trailing):
     return "\n".join(lines) + "\n"
 
 
-def build_new_file(ids, url):
+def build_new_file(ids, url, limits):
     return (
         "{\n"
         '  "$schema": "https://opencode.ai/config.json",\n'
         '  "disabled_providers": [],\n'
         '  "provider": {\n'
-        + render_block(ids, url, "    ", False)
+        + render_block(ids, url, "    ", False, limits)
         + "  }\n"
         "}\n"
     )
@@ -515,7 +551,7 @@ def build_new_file(ids, url):
 
 # ---------- merge strategies --------------------------------------------------
 
-def regenerate_region(text, ids, url):
+def regenerate_region(text, ids, url, limits):
     """File carries both markers (in order): rewrite only that region."""
     b = text.find(BEGIN_MARK)
     e = text.find(END_MARK, b)
@@ -527,11 +563,11 @@ def regenerate_region(text, ids, url):
     nxt = skip_ws_comments(text, e_end)
     # Trailing comma only if another provider member follows the region.
     trailing = nxt < len(text) and text[nxt] != "}"
-    block = render_block(ids, url, base_indent, trailing)
+    block = render_block(ids, url, base_indent, trailing, limits)
     return text[:b_start] + block + text[e_end:], "regenerated managed region in place"
 
 
-def replace_local_llm(text, llm, prov_close, ids, url, base_indent):
+def replace_local_llm(text, llm, prov_close, ids, url, base_indent, limits):
     key_start, _key_end, _colon, value_open, kind = llm
     if kind != "container" or text[value_open] != "{":
         raise ValueError("provider.local-llm is not a JSON object; cannot merge safely")
@@ -552,26 +588,26 @@ def replace_local_llm(text, llm, prov_close, ids, url, base_indent):
     else:
         raise ValueError("unexpected character %r after provider.local-llm; cannot merge safely" % text[nxt])
     region_start = line_start(text, key_start)
-    block = render_block(ids, url, base_indent, trailing)
+    block = render_block(ids, url, base_indent, trailing, limits)
     return text[:region_start] + block + text[region_end:], "replaced existing provider.local-llm (added managed markers)"
 
 
-def insert_into_provider(text, prov_open, prov_close, ids, url, base_indent):
+def insert_into_provider(text, prov_open, prov_close, ids, url, base_indent, limits):
     nxt = skip_ws_comments(text, prov_open + 1)
     provider_empty = nxt >= len(text) or text[nxt] == "}"
     if base_indent is None:
         base_indent = "    "
-    member = "\n" + render_block(ids, url, base_indent, not provider_empty)
+    member = "\n" + render_block(ids, url, base_indent, not provider_empty, limits)
     new_text = text[:prov_open + 1] + member + text[prov_open + 1:]
     return new_text, "inserted provider.local-llm into the existing provider object"
 
 
-def inject_provider(text, root_open, ids, url):
+def inject_provider(text, root_open, ids, url, limits):
     nxt = skip_ws_comments(text, root_open + 1)
     root_has_members = not (nxt >= len(text) or text[nxt] == "}")
     member = (
         "\n  \"provider\": {\n"
-        + render_block(ids, url, "    ", False)
+        + render_block(ids, url, "    ", False, limits)
         + "  }"
         + ("," if root_has_members else "")
     )
@@ -579,7 +615,7 @@ def inject_provider(text, root_open, ids, url):
     return new_text, "injected a new provider object (the file had none)"
 
 
-def merge_unmarked(text, ids, url):
+def merge_unmarked(text, ids, url, limits):
     # Drop orphaned cline-config marker lines (corrupted/partial marker state)
     # before doing structural surgery; they are plain comment lines.
     kept = [
@@ -595,7 +631,7 @@ def merge_unmarked(text, ids, url):
 
     prov = find_key(text, "provider", 1)
     if prov is None:
-        return inject_provider(text, root_open, ids, url)
+        return inject_provider(text, root_open, ids, url, limits)
 
     if prov[4] != "container" or text[prov[3]] != "{":
         raise ValueError("'provider' is not a JSON object; cannot merge safely")
@@ -605,17 +641,54 @@ def merge_unmarked(text, ids, url):
     llm = find_key(text, "local-llm", 2, search_from=prov_open + 1, search_to=prov_close)
     if llm is None:
         base_indent = detect_member_indent(text, prov_open + 1, prov_close)
-        return insert_into_provider(text, prov_open, prov_close, ids, url, base_indent)
+        return insert_into_provider(text, prov_open, prov_close, ids, url, base_indent, limits)
 
     base_indent = key_line_indent(text, llm[0]) or "    "
-    return replace_local_llm(text, llm, prov_close, ids, url, base_indent)
+    return replace_local_llm(text, llm, prov_close, ids, url, base_indent, limits)
 
 
 # ---------- main ---------------------------------------------------------------
 
+# Default for limit.output when the server reports no output cap: OpenCode's
+# own fallback for unknown custom models (and its hard cap on the value it
+# sends as max_tokens), so output behavior is unchanged by writing a limit.
+DEFAULT_OUTPUT_LIMIT = 32768
+
+
+def load_discovery(path):
+    """Per-model limits from model-discovery.py's JSON output on disk.
+
+    Returns {model-id: {"context": int, "output": int | None}}; a missing,
+    empty, or malformed file yields {} (discovery is best-effort and a miss
+    must never fail a refresh).
+    """
+    if not path or path == "none":
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            payload = json.load(f)
+    except Exception:
+        return {}
+    models = payload.get("models") if isinstance(payload, dict) else None
+    if not isinstance(models, dict):
+        return {}
+    out = {}
+    for mid, entry in models.items():
+        if not isinstance(mid, str) or not isinstance(entry, dict):
+            continue
+        ctx = entry.get("context")
+        if isinstance(ctx, bool) or not isinstance(ctx, int) or ctx <= 0:
+            continue
+        outp = entry.get("output")
+        if isinstance(outp, bool) or not isinstance(outp, int) or outp <= 0:
+            outp = None
+        out[mid] = {"context": ctx, "output": outp}
+    return out
+
+
 def main():
     if len(sys.argv) < 5:
-        fail(1, "internal error: expected arguments <target> <url> <dry_run> <timeout>")
+        fail(1, "internal error: expected arguments <target> <url> <dry_run> <timeout> [output_limit] [discovery_file]")
     target = sys.argv[1]
     llm_url = sys.argv[2]
     dry_run = sys.argv[3] == "1"
@@ -623,6 +696,13 @@ def main():
         timeout = float(sys.argv[4])
     except ValueError:
         timeout = 10.0
+    output_limit = 0
+    if len(sys.argv) > 5:
+        try:
+            output_limit = int(sys.argv[5])
+        except ValueError:
+            output_limit = 0
+    discovery_file = sys.argv[6] if len(sys.argv) > 6 else "none"
     base_url = llm_url.rstrip("/")
 
     # Read the existing config (if any).
@@ -671,9 +751,28 @@ def main():
     if not ids:
         fail(3, "%s returned 0 models - refusing to overwrite the config with an empty model list" % endpoint)
 
+    # Per-model limits discovered before the fetch (model-discovery.py). Only
+    # models with a discovered context get a limit key; output falls back to
+    # the default when the server reports no output cap.
+    limits = {}
+    discovery = load_discovery(discovery_file)
+    for mid in ids:
+        d = discovery.get(mid)
+        if d is None:
+            continue
+        if d["output"] is None:
+            d["output"] = output_limit if output_limit > 0 else DEFAULT_OUTPUT_LIMIT
+        # The output budget (sent as max_tokens) must not consume the whole
+        # context window: a budget >= the window leaves no input room, and
+        # backends clamp or reject such requests. Reported or defaulted, a
+        # budget that reaches the window is halved.
+        if d["output"] >= d["context"]:
+            d["output"] = max(1, d["context"] // 2)
+        limits[mid] = d
+
     # Merge.
     if existing is None:
-        new_text = build_new_file(ids, base_url)
+        new_text = build_new_file(ids, base_url, limits)
         action = "created file"
         backup_needed = False
     else:
@@ -681,10 +780,10 @@ def main():
         e = existing.find(END_MARK, b) if b != -1 else -1
         try:
             if b != -1 and e != -1:
-                new_text, action = regenerate_region(existing, ids, base_url)
+                new_text, action = regenerate_region(existing, ids, base_url, limits)
                 backup_needed = False
             else:
-                new_text, action = merge_unmarked(existing, ids, base_url)
+                new_text, action = merge_unmarked(existing, ids, base_url, limits)
                 backup_needed = True
         except ValueError as ex:
             fail(4, "could not update %s: %s - file left unchanged" % (target, ex))
@@ -723,12 +822,28 @@ def main():
             v = variants.get(key)
             if not isinstance(v, dict) or v.get("thinking_token_budget") != budget:
                 fail(5, "post-validation failed (model %s variant %s thinking_token_budget mismatch) - original file left unchanged" % (mid, key))
+        # limit must appear exactly where discovery found a context, with the
+        # expected context/output pair and no extra keys (OpenCode rejects
+        # unknown limit keys via additionalProperties:false).
+        exp_limit = limits.get(mid)
+        act_limit = entry.get("limit")
+        if exp_limit is None:
+            if act_limit is not None:
+                fail(5, "post-validation failed (model %s carries an unexpected limit key) - original file left unchanged" % mid)
+        elif not isinstance(act_limit, dict) or set(act_limit.keys()) != {"context", "output"}:
+            fail(5, "post-validation failed (model %s limit must carry exactly context and output) - original file left unchanged" % mid)
+        elif act_limit["context"] != exp_limit["context"] or act_limit["output"] != exp_limit["output"]:
+            fail(5, "post-validation failed (model %s limit does not match the discovered values) - original file left unchanged" % mid)
 
     # Report / write.
     models_line = ", ".join(ids)
     if dry_run:
         print("[dry-run] endpoint: %s" % endpoint)
         print("[dry-run] models:   %d (%s)" % (len(ids), models_line))
+        if limits:
+            print("[dry-run] limits:   %d of %d model(s) carry a per-model limit (output default %d where the server reports none)" % (len(limits), len(ids), output_limit if output_limit > 0 else DEFAULT_OUTPUT_LIMIT))
+        else:
+            print("[dry-run] limits:   none discovered (no limit keys written; OpenCode's built-in fallbacks apply)")
         print("[dry-run] target:   %s" % target)
         print("[dry-run] action:   %s" % action)
         if backup_needed:
@@ -768,6 +883,8 @@ def main():
         fail(6, "write failed: %s" % e)
 
     msg = "updated %s: %d model(s) from %s [%s]" % (target, len(ids), endpoint, action)
+    if limits:
+        msg += "; per-model limit on %d model(s)" % len(limits)
     if backup_path:
         msg += " (previous file backed up to %s)" % backup_path
     print(msg)
@@ -778,6 +895,12 @@ main()
 PY
   out="$(cat "$out_file")"
   if [[ "$rc" != "0" ]]; then
+    # die() exits, and an exit inside a function does not fire the RETURN
+    # trap, so remove the temp files here (skipping the "none" sentinel).
+    if [[ "$disc_file" != "none" ]]; then
+      rm -f "$disc_file"
+    fi
+    rm -f "$out_file"
     if [[ "$strict" == "1" ]]; then
       die "opencode.jsonc refresh failed: ${out}"
     fi

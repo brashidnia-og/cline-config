@@ -28,15 +28,25 @@ as baseURL, headerTimeout: false (so long local prefills are not aborted), and
 one entry per model id the server reports. All other settings in the file are
 preserved.
 
+Per-model context windows are discovered from the server (its /models context
+fields, or - for routers such as LiteLLM - the upstream backends it forwards
+to, using the smallest limit a model is served with). When a context is
+found, the model entry also gets a "limit" object; "limit.output" is the
+server-reported output cap or LLM_OUTPUT_LIMIT / --output-limit (default
+32768, matching OpenCode's own fallback for custom models).
+
 Options:
   -h, --help          Show this help
   -n, --dry-run       Query the server and print the resulting config without writing
       --url URL       Use URL as LLM_URL for this run (overrides the environment)
+      --output-limit N Default for "limit.output" when the server reports no
+                      output cap (default: 32768; positive integer)
 
 Environment:
   LLM_URL             Base URL of the OpenAI-compatible server
                       (default: ${LLM_URL_DEFAULT}); the endpoint queried is
                       \$LLM_URL/models
+  LLM_OUTPUT_LIMIT    Same as --output-limit (the flag wins if both are set)
   OPENCODE_CONFIG_DIR Override the OpenCode config directory (else
                       \$XDG_CONFIG_HOME/opencode or ~/.config/opencode)
 
@@ -58,6 +68,16 @@ EOF
 
 dry_run=0
 LLM_URL="${LLM_URL:-${LLM_URL_DEFAULT}}"
+# LLM_OUTPUT_LIMIT, if set, must already be a canonical positive integer
+# (fail loud on a typo instead of silently using the default).
+if [[ -n "${LLM_OUTPUT_LIMIT:-}" ]]; then
+  case "$LLM_OUTPUT_LIMIT" in
+    ''|*[!0-9]*|0*) die "LLM_OUTPUT_LIMIT must be a positive integer (got: $LLM_OUTPUT_LIMIT)" ;;
+  esac
+  OUTPUT_LIMIT="$LLM_OUTPUT_LIMIT"
+else
+  OUTPUT_LIMIT=0
+fi
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -74,10 +94,18 @@ while [[ $# -gt 0 ]]; do
       LLM_URL="$2"
       shift 2
       ;;
+    --output-limit)
+      [[ $# -ge 2 ]] || die "--output-limit requires a value"
+      case "$2" in
+        ''|*[!0-9]*|0*) die "--output-limit must be a positive integer, no leading zeros (got: $2)" ;;
+      esac
+      OUTPUT_LIMIT="$2"
+      shift 2
+      ;;
     *)
       die "unknown option: $1 (try --help)"
       ;;
   esac
 done
 
-refresh_opencode_models "$dry_run" 1 "$LLM_URL"
+refresh_opencode_models "$dry_run" 1 "$LLM_URL" "$OUTPUT_LIMIT"

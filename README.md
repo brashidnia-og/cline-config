@@ -91,7 +91,8 @@ Scripts detect **macOS** or **Linux** and install into the tools' user directori
 | Codex rules, skills, agents | `~/.codex/AGENTS.md`, `~/.agents/skills`, `~/.codex/agents` | same |
 | Claude Code rules, skills, agents | `~/.claude/CLAUDE.md`, `~/.claude/rules`, `~/.claude/skills`, `~/.claude/agents` | same |
 | Hermes skills, core rules, delegation guide | `~/.hermes/skills/cline-config`, `~/.hermes/skills/cline-config-core`, `~/.hermes/skills/cline-config-delegation` | same |
-| OpenCode models | `~/.config/opencode/opencode.jsonc` (`provider.local-llm` block refreshed best-effort from `$LLM_URL/models`) | same |
+| OpenCode models | `~/.config/opencode/opencode.jsonc` (`provider.local-llm` block incl. per-model context limits, refreshed best-effort from `$LLM_URL/models`) | same |
+| Hermes model config | `~/.hermes/config.yaml` (per-model `context_length` values under `custom_providers` matching `model.base_url`; the stale global `model.context_length` removed, best-effort) | same |
 | MCP | Cline settings; Codex `~/.codex/config.toml`; Claude `~/.claude.json`; Hermes `~/.hermes/config.yaml` | same |
 
 ```bash
@@ -103,7 +104,8 @@ Scripts detect **macOS** or **Linux** and install into the tools' user directori
 ./bin/install-mcp.sh     # MCP merge only
 ./bin/install-security-tools.sh -c   # report security scanners (read-only)
 ./bin/install-security-tools.sh -n --install all   # dry-run scanner install plan
-./bin/install-opencode-config.sh        # refresh opencode.jsonc models from $LLM_URL/models (also run automatically, best-effort, by the two installers)
+./bin/install-opencode-config.sh        # refresh opencode.jsonc models + per-model context limits from $LLM_URL (also run automatically, best-effort, by the two installers)
+./bin/install-hermes-model-config.sh    # per-model context_length values in ~/.hermes/config.yaml (also run automatically, best-effort, by the two installers; skipped with --skip-hermes)
 ./bin/install-full.sh --skip-mcp --hermes-profile grok  # install Hermes content into existing profile grok
 ```
 
@@ -230,17 +232,37 @@ Behavior worth knowing:
 LLM_URL=http://10.0.0.5:8000/v1 ./bin/install-opencode-config.sh
 ./bin/install-opencode-config.sh -n         # dry-run: query the server, print the resulting config, write nothing
 ./bin/install-opencode-config.sh --url URL  # one-off override of $LLM_URL
+./bin/install-opencode-config.sh --output-limit 16384   # one-off output budget (else $LLM_OUTPUT_LIMIT, else 32768)
 ```
 
 Semantics:
 
 - Queries `$LLM_URL/models` and sets `options.baseURL` to `$LLM_URL` plus `options.headerTimeout: false` (local prefills can exceed OpenCode’s default header wait), writing one `"models"` entry per reported model id (sorted) — the config always mirrors the server.
+- **Per-model context limits:** when the server reports a model's max context — a direct `max_model_len`/`context_length` field, or (for routers such as LiteLLM) the upstream backends the router forwards to, taking the smallest limit for a model served by several upstreams — each model entry gets `"limit": {"context": <tokens>}`. `limit.output` is the server-reported output cap, or `$LLM_OUTPUT_LIMIT` (default 32768, matching OpenCode's own fallback for custom models) when the server reports none; a budget that would consume the whole context window is halved so the window always leaves input room. Models without a discoverable context get no `limit` key at all, so OpenCode applies its own defaults rather than a stale guess.
 - Each model is marked `"reasoning": true` and gets five OpenCode **variants** that set vLLM’s per-request `thinking_token_budget`: `2048`, `4096`, `8192`, `32768`, `65536`. The base model (no variant) leaves the budget unset (unlimited). Select as `local-llm/<model>` or `local-llm/<model>#4096` (etc.). When the endpoint passes `thinking_token_budget` through, and the model retains thinking between turns (`preserve_thinking` on, the default), a 64K thinking trace consumes ~32% of a 200K context on every subsequent turn, so `#65536` is for short, hard, focused tasks, not long agent loops.
 - **Merges, does not clobber:** every other setting in `opencode.jsonc` (permissions, agents, other providers, …) is preserved byte-for-byte. The managed block is delimited by `// cline-config:begin local-llm` / `// cline-config:end local-llm` comments; re-runs rewrite only that block.
 - A user-authored file (no markers) is backed up to `opencode.jsonc.bak-<timestamp>` before the first in-place merge; marker-bearing files are regenerated in place (no new backups).
 - Refuses to write while an editor has the file open (`opencode.jsonc.swp` present), and never writes a file that fails post-validation (invalid JSON, or a provider block that does not match the fetched model list / expected variants).
 - Standalone runs **hard-fail** (non-zero exit, file untouched) when the server is down, unreachable, or reports zero models.
 - `install-full.sh` / `install-lite.sh` run this step **best-effort**: if the LLM server is unreachable they print a warning and the rest of the install still completes (`--skip-opencode` skips it).
+
+### Hermes model config
+
+`./bin/install-hermes-model-config.sh` refreshes the per-model context limits in the global Hermes config (`~/.hermes/config.yaml`, or `$HERMES_HOME`; `--hermes-profile ID` targets `.../profiles/<ID>/config.yaml`) using the same discovery:
+
+```bash
+./bin/install-hermes-model-config.sh            # uses $LLM_URL (default http://localhost:8000/v1)
+./bin/install-hermes-model-config.sh -n         # dry-run: discover, print, write nothing
+./bin/install-hermes-model-config.sh --url URL  # one-off override of $LLM_URL
+```
+
+Semantics:
+
+- Writes each discovered context as `models.<id>.context_length` inside the `custom_providers` entry whose `base_url` matches the config's `model.base_url` (a trailing `/v1` is ignored when comparing). When no entry matches, one is created, named `cline-config-local-llm`; re-runs merge into the same entry in place.
+- Removes the global `model.context_length`: Hermes' resolution puts an explicit global value ahead of every per-model detection path, so a stale global (e.g. `200000`) pins *every* model the endpoint serves — including one whose backends really support more (the per-model entry then takes over, and models without a discovered value still fall back to Hermes' own detection).
+- Everything else in the file (`api_key`, `default`, `base_url`, `mcp_servers`, …) is preserved; a user-authored file is backed up to `config.yaml.bak-<timestamp>` before the first in-place change, and re-runs that change nothing make no new backup.
+- The config is left untouched when `model.base_url` does not match `$LLM_URL` or when no per-model context is discoverable.
+- Standalone runs **hard-fail** (non-zero exit, file untouched) when the server is unreachable; `install-full.sh` / `install-lite.sh` run this step **best-effort** (skipped with `--skip-hermes`).
 
 ### OpenCode subagents
 

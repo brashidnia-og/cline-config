@@ -235,8 +235,13 @@ Global destinations (auto-detected):
   Hermes skills:   ~/.hermes/skills/cline-config (all profile skills)
   OpenCode models: ~/.config/opencode/opencode.jsonc   (provider.local-llm block
                     refreshed best-effort from the local LLM server's /models
-                    endpoint, default ${LLM_URL_DEFAULT}; override the server
-                    URL with the LLM_URL environment variable)
+                    endpoint, default ${LLM_URL_DEFAULT}; per-model context
+                    limits discovered when the server reports them; override
+                    the server URL with the LLM_URL environment variable)
+  Hermes model config: ~/.hermes/config.yaml  (per-model context limits for the
+                    endpoint in model.base_url, refreshed best-effort from
+                    ${LLM_URL}; the stale global model.context_length is
+                    removed in favour of them)
 
 MCP: merges mcp/cline_mcp_settings.template.json into Cline, Codex,
 Claude Code, and Hermes settings. See mcp/SECURITY.md and mcp/env.example.sh.
@@ -248,11 +253,20 @@ Optional OpenCode V2 model-bound worker aliases (run separately):
 Use --all-models sparingly: each binding is a visible selectable agent.
 Aliases apply only to OpenCode, not Hermes.
 
-OpenCode model config: refreshed best-effort via ./bin/install-opencode-config.sh,
-which merges the live model list into opencode.jsonc (other settings preserved).
-If the LLM server is unreachable the install warns and continues;
---skip-opencode skips this step. Run the script directly for a hard-failing
-refresh.
+Model configs (both refreshed best-effort from the local LLM server,
+${LLM_URL}; a failure there only prints a warning):
+  ./bin/install-opencode-config.sh     merges the live model list into
+    opencode.jsonc (other settings preserved); per-model context limits are
+    discovered from the server (its /models fields, or - for routers such as
+    LiteLLM - the upstream backends it forwards to, smallest limit wins) and
+    written as limit.context/limit.output; LLM_OUTPUT_LIMIT (or
+    --output-limit) sets the output default (32768). --skip-opencode skips.
+  ./bin/install-hermes-model-config.sh writes per-model context_length values
+    into the custom_providers entry matching model.base_url in
+    ~/.hermes/config.yaml and removes the global model.context_length (which
+    would otherwise pin every model to one stale value); the rest of the file
+    is preserved. Skipped with --skip-hermes.
+Run either script directly for a hard-failing refresh.
 
 EOF
 }
@@ -278,6 +292,31 @@ refresh_opencode_config_best_effort() {
   fi
   bash "$oc_script" \
     || info "warning: could not refresh the OpenCode model config (opencode.jsonc) - the rest of the install completed; run ./bin/install-opencode-config.sh later to retry."
+  return 0
+}
+
+# Best-effort refresh of the per-model context limits in the global Hermes
+# config (~/.hermes/config.yaml). Runs install-hermes-model-config.sh as a
+# subprocess (see that script for what it changes); a failure there (LLM
+# server down, missing PyYAML, ...) is downgraded to a warning so the rest
+# of the install completes. Only called when --skip-hermes was not passed,
+# with the selected --hermes-profile (empty for the default home).
+refresh_hermes_model_config_best_effort() {
+  local dry_run="${1:-0}"
+  local hermes_profile="${2:-}"
+  local hs
+  hs="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../install-hermes-model-config.sh"
+  if [[ ! -f "$hs" ]]; then
+    info "warning: ${hs} not found - skipping the Hermes model config refresh."
+    return 0
+  fi
+  # bash 3.2 + set -u: expand the array only when non-empty.
+  local -a hs_args=()
+  [[ "$dry_run" == "1" ]] && hs_args+=(-n)
+  [[ -n "$hermes_profile" ]] && hs_args+=(--hermes-profile "$hermes_profile")
+  if ! bash "$hs" ${hs_args[@]+"${hs_args[@]}"}; then
+    info "warning: could not refresh the Hermes model config - the rest of the install completed; run ./bin/install-hermes-model-config.sh later to retry."
+  fi
   return 0
 }
 
@@ -464,6 +503,12 @@ install_profile() {
     python3 "$multitool_script" mcp "${multitool_mcp[@]}"
   else
     info "Skipping MCP merge (--skip-mcp)."
+  fi
+
+  if [[ "$skip_hermes" -eq 0 ]]; then
+    refresh_hermes_model_config_best_effort "$dry_run" "$hermes_profile"
+  else
+    info "Skipping Hermes model config refresh (--skip-hermes)."
   fi
 
   if [[ "$dry_run" == "1" ]]; then
