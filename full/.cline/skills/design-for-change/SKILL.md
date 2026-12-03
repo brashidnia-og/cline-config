@@ -70,7 +70,7 @@ Choose direct construction first. Use a small **Factory** when runtime selection
 State required inputs/defaults, invalid-combination handling, instance scope, owned versus borrowed resources, and cleanup on partial construction. Keep wrappers/order visible and do not introduce a global service locator. Detailed selection, failure examples, and checks: [references/construction.md](references/construction.md).
 
 ## 5. Hand off bounded work
-One independently verifiable responsibility per task; serial writers by default. Use the structured handoff in [references/design-handoff.md](references/design-handoff.md) for implementation work — plain-language research briefs remain valid for research. The primary owns design acceptance, shared contracts, integration, and the final gate; workers escalate before changing shared interfaces outside their scope.
+One independently verifiable responsibility per task; serial writers by default. Use the structured handoff in [references/design-handoff.md](references/design-handoff.md) for implementation work — plain-language research briefs remain valid for research. The primary owns design acceptance, shared contracts, integration, and the final gate; workers escalate before changing shared interfaces outside their scope. Once the code-level choices are resolved, bounded implementation sequencing returns to `change-planning` (which owns the plan lifecycle); unresolved product behavior routes to `define-task-requirements`, and system-boundary decisions to `architecture-review` where installed, otherwise to the inline challenge.
 
 Worked examples (explicitly illustrative — not real project APIs): [references/design-examples.md](references/design-examples.md).
 

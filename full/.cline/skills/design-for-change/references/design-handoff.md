@@ -47,3 +47,12 @@ Workers may identify a better design or a missing contract, but must escalate (t
 ## Task states and persistence
 
 `pending → ready → running → reported → primary-verified`, with `blocked` / `failed` / `cancelled` outcomes. Schedule only `ready` tasks (dependencies resolved). Canonical task state stays single-writer (the primary). Do not automatically create a task database or a `.ai/analysis/` tree for ordinary work; persistent investigations use `checkpointed-analysis` / `persistent-analysis-store` and may link the compact handoff from the store.
+
+## Optional: enriched execution detail (on request)
+
+When the user asks for guidance aimed at a less-capable model, the primary may enrich a handoff **additively** — `schema_version` stays `1`:
+
+- Put step-level execution detail in existing fields: `objective` may carry the ordered steps; `context` may list the exact files, line anchors, and worked examples the worker needs; `owned_files`, `contracts_and_invariants`, `acceptance`, and `validation_commands` keep their normal content and meaning.
+- Signature or interface skeletons included in the detail are marked *proposed* — they are not verified symbols and must not be presented to the worker as existing APIs.
+- No required field is added, removed, or redefined. A new required field, or a change to an existing field's meaning, is a breaking change: bump `schema_version` and plan mixed-version/resume behavior first.
+- All required contracts and acceptance stay in the ordinary handoff fields, so a reader that ignores the extra detail loses nothing.

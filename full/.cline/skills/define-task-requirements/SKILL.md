@@ -1,6 +1,6 @@
 ---
 name: define-task-requirements
-description: Elicit, challenge, and finalize implementation-ready requirements for a bounded task, feature, fix, or change. Use for unclear feature requests, ticket refinement, acceptance criteria, design gaps, and preparing a self-contained feature specification for an autonomous coding agent. Composes into define-product-requirements; does not write implementation code.
+description: Elicit, challenge, and finalize implementation-ready requirements for a bounded task, feature, fix, or change. Use for unclear feature requests, ticket refinement, acceptance criteria, design gaps, and preparing a self-contained feature specification for an autonomous coding agent. Composes into define-product-requirements; a READY spec then routes to `change-planning` for bounded implementation sequencing (or `architecture-review` for system-boundary decisions); this skill owns the requirement contract, not the implementation plan, and does not write implementation code.
 ---
 
 # Define task requirements
@@ -51,4 +51,4 @@ Set `requirements_status: READY` and `delivery_status: "READY TO BUILD"` **only 
 Otherwise `requirements_status: DRAFT` and `delivery_status: DEFINING` or `BLOCKED`, surface the exact blocking questions and continue only on separable READY work. READY means *requirements are decision-complete*, not that execution can never encounter a new blocker. Never auto-approve risk or production/destructive operations.
 
 ## 6. Handoff
-Return the absolute or repo-relative requirements path, its status, acceptance coverage, decisions made, defaults, and any blocked dependencies. Do not start product code unless the user also requested implementation. The future builder reads the document as authoritative for product scope, but still checks current repository/runtime facts.
+Return the absolute or repo-relative requirements path, its status, acceptance coverage, decisions made, defaults, and any blocked dependencies. Do not start product code unless the user also requested implementation. The future builder reads the document as authoritative for product scope, but still checks current repository/runtime facts. Once the spec is READY, implementation sequencing belongs to `change-planning` (bounded, resolved behavior) or `architecture-review` (system-level decisions; full-only — without it, the primary runs the compact architecture challenge inline); this skill does not sequence implementation.

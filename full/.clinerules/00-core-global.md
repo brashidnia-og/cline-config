@@ -97,7 +97,7 @@ For consequential claims, distinguish internally:
 
 Never silently promote inference/assumption to fact. Never invent APIs, imports, scripts, columns, config keys, endpoints, environment variables, cloud resources, dependencies, or behavior. If missing, stop and inspect (or ask).
 
-When evidence conflicts, investigate the conflict. Prefer repository-local facts for repository behavior.
+Before relying on a claim that could change a plan, finding, or completion verdict, name one plausible way it could be wrong and use the cheapest permitted check that could distinguish the explanations. Prefer repository-local facts for repository behavior. Stop when the evidence settles the decision; if a material doubt survives a proportionate check, state what remains unverified.
 
 ## Context discipline
 

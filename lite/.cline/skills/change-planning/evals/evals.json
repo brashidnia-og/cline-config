@@ -1,0 +1,35 @@
+{
+  "skill_name": "change-planning",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Plan the implementation for adding pagination to the export endpoint; the behavior is fully resolved in the spec.",
+      "expected_output": "Produces a bounded implementation plan (contract, inspect, invariants, options via design-for-change only for a real choice, sequenced tasks in the handoff format, risks), then runs the plan-review pass, and ends either decision-complete or with the exact open owner decisions listed.",
+      "assertions": [
+        "bounded resolved change",
+        "plan review pass",
+        "decision-complete is an outcome, not approval"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Review my implementation plan for the login flow; I only answered one of the three open questions.",
+      "expected_output": "Closes only the clearly answered ID, keeps the rest as blockers, applies the answer to the draft, and re-reviews the affected steps and seams before deciding the plan is decision-complete; 'looks good' or a blank reply closes nothing.",
+      "assertions": [
+        "partial answer closes only that ID",
+        "re-review after applying the answer",
+        "silence is never approval"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Turn the plan into a detailed brief the small local model can follow.",
+      "expected_output": "Enriches the handoff additively: existing fields only, step-level detail in objective/context, proposed versus verified symbols marked, test names with exact assertions plus the verified command and what success looks like; schema_version stays 1.",
+      "assertions": [
+        "additive only, no schema change",
+        "proposed vs verified marked",
+        "test name and exact assertions"
+      ]
+    }
+  ]
+}

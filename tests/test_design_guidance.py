@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import yaml
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,10 +50,12 @@ PSTACK_SKILLS = {
 FULL_SKILLS = {
     "architecture-review", "backend-security-audit", "bugbot-review",
     "build-3d-game-characters", "checkpointed-analysis",
-    "cli-subagent-progress-logging", "database-migration", "deep-debugging",
+    "cli-subagent-progress-logging", "change-planning",
+    "database-migration", "deep-debugging",
     "decorator-pattern", "design-for-change", "derive-3d-character-specs", "frontend-engineering",
     "frontend-security-audit", "game-performance-profiling",
     "game-reference-to-spec", "gameplay-code-quality", "godot-game-development",
+    "optimization-review",
     "persistent-analysis-store", "polymorphism-and-strategy",
     "security-audit-core", "smart-contract-security-audit", "state-machine-design",
     "subagent-model-routing", "test-engineering", "vulnerability-research",
@@ -81,7 +84,7 @@ LITE_AGENTS = ["explore", "planner", "debugger", "general",
                "code-reviewer", "orchestrator", "scout", "requirements-reviewer"]
 FULL_ONLY_AGENTS = sorted(set(FULL_AGENTS) - set(LITE_AGENTS))
 SHARED_SKILLS = [
-    "checkpointed-analysis", "cli-subagent-progress-logging",
+    "checkpointed-analysis", "cli-subagent-progress-logging", "change-planning",
     "decorator-pattern", "design-for-change", "persistent-analysis-store",
     "polymorphism-and-strategy", "state-machine-design", "subagent-model-routing",
     "define-task-requirements", "define-product-requirements",
@@ -145,12 +148,25 @@ class SourceTreeTests(unittest.TestCase):
                     f"{skill}: {relative} differs between full and lite")
 
     def test_new_cursor_skills_have_standalone_fallbacks(self):
-        for name in ("architecture-review", "bugbot-review", "test-engineering",
-                     "checkpointed-analysis", "persistent-analysis-store"):
+        for name in ("architecture-review", "bugbot-review", "optimization-review",
+                     "test-engineering", "checkpointed-analysis", "persistent-analysis-store",
+                     "change-planning"):
             text = (ROOT / "full" / ".cline" / "skills" / name / "SKILL.md").read_text()
             self.assertIn("Standalone fallback", text, name)
             self.assertIn("unavailable", text, name)
             self.assertIn("Solo", text, name)
+
+    def test_optimization_review_skill_shape(self):
+        full = ROOT / "full" / ".cline" / "skills"
+        self.assertTrue((full / "optimization-review" / "SKILL.md").is_file(),
+                        "full-only optimization-review missing")
+        self.assertFalse((ROOT / "lite" / ".cline" / "skills" / "optimization-review").is_dir(),
+                         "optimization-review must stay full-only")
+        data = json.loads((full / "optimization-review" / "evals" / "evals.json").read_text())
+        self.assertEqual("optimization-review", data["skill_name"])
+        self.assertEqual([1, 2, 3, 4, 5], [case["id"] for case in data["evals"]])
+        for case in data["evals"]:
+            self.assertTrue(case["prompt"] and case["expected_output"] and case["assertions"])
 
     def test_pstack_candidate_evals(self):
         for name in PSTACK_SKILLS:
@@ -169,7 +185,7 @@ class SourceTreeTests(unittest.TestCase):
                          {p.name for p in full_tree.iterdir() if (p / "SKILL.md").is_file()})
         self.assertEqual(LITE_SKILLS,
                          {p.name for p in lite_tree.iterdir() if (p / "SKILL.md").is_file()})
-        self.assertEqual(51, len(FULL_SKILLS))
+        self.assertEqual(53, len(FULL_SKILLS))
         self.assertEqual(36, len(LITE_SKILLS))
 
     def test_hermes_game_skill_evaluations_and_references(self):
@@ -385,17 +401,33 @@ class SourceTreeTests(unittest.TestCase):
                 self.assertTrue(skill_md.is_file(), f"{profile}: {skill_dir.name} missing SKILL.md")
                 lines = skill_md.read_text(encoding="utf-8").splitlines()
                 self.assertEqual("---", lines[0].strip(), f"{profile}: {skill_dir.name} missing frontmatter")
-                close = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
+                # The closing delimiter is matched at column zero so an indented
+                # "---" inside a block scalar cannot end the frontmatter early.
+                close = next((i for i in range(1, len(lines)) if lines[i] == "---"), None)
                 self.assertIsNotNone(close, f"{profile}: {skill_dir.name} frontmatter not closed")
                 meta = frontmatter_values(skill_md)
                 self.assertEqual(skill_dir.name, meta.get("name"),
                                   f"{profile}: {skill_dir.name} frontmatter name mismatch")
                 self.assertTrue(name_re.match(skill_dir.name),
                                  f"{profile}: {skill_dir.name} not OpenCode-safe")
-                description = meta.get("description", "")
-                self.assertTrue(description, f"{profile}: {skill_dir.name} missing description")
-                self.assertLessEqual(len(description), 1024,
-                                      f"{profile}: {skill_dir.name} description exceeds 1024 chars")
+                self.assertTrue(meta.get("description"),
+                                  f"{profile}: {skill_dir.name} missing description")
+                # Strict YAML validation: the naive parser above splits on the first
+                # colon, but tools such as Cline parse frontmatter with a real YAML
+                # parser, where an unquoted ": " inside a plain scalar is invalid.
+                # Length and type are checked on the parsed value, not the raw line
+                # (a folded ">-" scalar would otherwise measure as two characters).
+                parsed = yaml.safe_load("\n".join(lines[1:close]))
+                self.assertIsInstance(parsed, dict,
+                                      f"{profile}: {skill_dir.name} frontmatter is not a YAML mapping")
+                self.assertEqual(skill_dir.name, parsed.get("name"),
+                                 f"{profile}: {skill_dir.name} strict-parser name mismatch")
+                self.assertIsInstance(parsed.get("description"), str,
+                                      f"{profile}: {skill_dir.name} description is not a plain string")
+                self.assertTrue(parsed["description"].strip(),
+                                f"{profile}: {skill_dir.name} description is empty")
+                self.assertLessEqual(len(parsed["description"]), 1024,
+                                      f"{profile}: {skill_dir.name} parsed description exceeds 1024 chars")
 
     def test_rendered_rules_retain_ownership_and_model_precedence(self):
         multitool = load_multitool()
@@ -529,17 +561,17 @@ class ShellRendererTests(unittest.TestCase):
         self.assertIn(AGENT_MARKER, arch_text)
 
         oc_skills = self.home / "occonfig" / "skills"
-        self.assertEqual(51, len([p for p in oc_skills.iterdir() if p.is_dir()]))
+        self.assertEqual(53, len([p for p in oc_skills.iterdir() if p.is_dir()]))
         self.assertTrue((oc_skills / "design-for-change" / "references" / "design-handoff.md").is_file())
         self.assertTrue((self.home / ".cline" / "skills" / "polymorphism-and-strategy" / "SKILL.md").is_file())
 
         cursor_skills = self.home / ".cursor" / "skills"
         managed = [p for p in cursor_skills.iterdir()
                    if p.is_dir() and (p / SKILL_DIR_MARKER).is_file()]
-        self.assertEqual(43, len(managed), "full Cursor = 9 full-only + 34 shared skills")
-        for name in PSTACK_SKILLS | {"checkpointed-analysis", "persistent-analysis-store", "architecture-review", "bugbot-review", "test-engineering"}:
+        self.assertEqual(45, len(managed), "full Cursor = 10 full-only + 35 shared skills")
+        for name in PSTACK_SKILLS | {"checkpointed-analysis", "persistent-analysis-store", "architecture-review", "bugbot-review", "optimization-review", "test-engineering"}:
             self.assertTrue((cursor_skills / name / "SKILL.md").is_file(), name)
-        for name in ("design-for-change", "polymorphism-and-strategy",
+        for name in ("change-planning", "design-for-change", "polymorphism-and-strategy",
                      "state-machine-design", "subagent-model-routing", "cli-subagent-progress-logging"):
             self.assertTrue((cursor_skills / name / "SKILL.md").is_file(),
                             f"shared Cursor skill missing: {name}")
@@ -581,17 +613,17 @@ class ShellRendererTests(unittest.TestCase):
         cursor_skills = self.home / ".cursor" / "skills"
         managed = [p.name for p in cursor_skills.iterdir()
                    if p.is_dir() and (p / SKILL_DIR_MARKER).is_file()]
-        self.assertEqual(34, len(managed), "lite keeps exactly the shared Cursor skills")
+        self.assertEqual(35, len(managed), "lite keeps exactly the shared Cursor skills")
         for name in PSTACK_SKILLS | {"checkpointed-analysis", "persistent-analysis-store"}:
             self.assertIn(name, managed)
-        for name in ("architecture-review", "bugbot-review", "test-engineering"):
+        for name in ("architecture-review", "bugbot-review", "optimization-review", "test-engineering"):
             self.assertNotIn(name, managed)
         for game_skill in ("gameplay-code-quality", "godot-game-development",
                            "game-performance-profiling", "build-3d-game-characters",
                            "game-reference-to-spec", "derive-3d-character-specs"):
             self.assertFalse((cursor_skills / game_skill).exists(),
                              f"managed game skill must be removed on lite: {game_skill}")
-        for shared in ("design-for-change", "polymorphism-and-strategy",
+        for shared in ("change-planning", "design-for-change", "polymorphism-and-strategy",
                        "state-machine-design", "subagent-model-routing", "cli-subagent-progress-logging"):
             self.assertIn(shared, managed, f"shared skill must survive lite: {shared}")
         self.assert_state_machine_installed("lite")

@@ -15,7 +15,7 @@ Safety/cmd rules > explicit user request > repository conventions > style prefer
 
 ## Modes
 - **Review** — inspect only unless asked to fix.
-- **Plan** — design without editing; activate `change-planning` for non-trivial plans.
+- **Plan** — design without editing; activate `change-planning` for non-trivial plans of resolved, bounded behavior (system-level designs use the inline architecture challenge; code-level choices use `design-for-change`).
 - **Execution** — implement/fix after inspecting.
 - **Analysis** — explain without editing.
 - **Debug** — activate `deep-debugging` for non-trivial failures.
@@ -56,6 +56,8 @@ Establish: objective, acceptance criteria, current behavior, non-goals, constrai
 
 ## Evidence
 Label consequential claims as Verified / Inferred / Assumed / Unknown. Never invent APIs, config, scripts, or behavior—inspect or ask.
+
+Before relying on a claim that could change a plan, finding, or completion verdict, name one plausible way it could be wrong and use the cheapest permitted check that could distinguish the explanations. Prefer repository-local facts for repository behavior. Stop when the evidence settles the decision; if a material doubt survives a proportionate check, state what remains unverified.
 
 ## Decision loop
 mode → inspect → contract → act → verify → gate.

@@ -11,7 +11,7 @@ Architecture is a means to preserve invariants, ownership, testability, and chan
 - **Composable additive behavior around the same contract:** use `decorator-pattern` to assess wrappers, delegation semantics, and composition order, then return to the caller.
 - **Lifecycle/event-order rules, interacting state flags, or scattered transitions:** use `state-machine-design` to assess fit and define the transition contract, then return to the caller; a pipeline or existing small switch may remain appropriate.
 - **System/service/data/deployment boundaries, cross-component changes, or an explicit architecture request:** load `architecture-review`; route code-level choices to `design-for-change` instead of restating them there.
-- **Lightweight change sequencing:** `change-planning` (lite) includes a compact variation step and reuses the `design-for-change` handoff.
+- **Bounded change sequencing (both profiles):** `change-planning` sequences resolved, bounded changes — plan, then review the plan for unresolved questions, iterate with the user, and only on request enrich the handoff for less-capable models. It reuses the `design-for-change` handoff; unresolved user-visible behavior routes to `define-task-requirements`, system-boundary decisions to `architecture-review`.
 
 One owner per decision: do not load two competing design skills for the same choice, and never let a specialist skill redesign what its caller already resolved.
 

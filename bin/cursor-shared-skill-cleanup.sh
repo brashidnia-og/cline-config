@@ -30,6 +30,7 @@ CURSOR_SHARED_SKILL_CLEANUP_NAMES=(
   persistent-analysis-store
   architecture-review
   bugbot-review
+  optimization-review
   test-engineering
   adapter-pattern
   dependency-injection
@@ -45,6 +46,7 @@ CURSOR_SHARED_SKILL_CLEANUP_NAMES=(
   polymorphism-and-strategy
   state-machine-design
   subagent-model-routing
+  change-planning
 )
 CURSOR_CLEANUP_MARKER=".cline-config-managed"
 

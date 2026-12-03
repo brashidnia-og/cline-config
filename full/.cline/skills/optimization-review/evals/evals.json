@@ -1,0 +1,52 @@
+{
+  "skill_name": "optimization-review",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "I added a new retry helper in src/net and the change is in the working tree. Optimize this change.",
+      "expected_output": "Pin the changed code, search the repository (outside the diff) for existing retry utilities, and report a reuse finding only if the candidate matches the changed caller's inputs, policy, side effects, and failure behavior, with path:line evidence. Read-only: no edits.",
+      "assertions": [
+        "reuse outside the diff",
+        "path:line evidence",
+        "no edit by default"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Review my new validateEmail change for reuse; there is an existing validate_email somewhere in the repo.",
+      "expected_output": "Compare behavior, not just the name: if the existing function fails differently (raises vs returns bool) or normalizes differently, do not report it as a drop-in reuse and state the semantic distinction. State which scope was not searched.",
+      "assertions": [
+        "name match alone is not a finding",
+        "failure semantics differ",
+        "unsearched scope stated"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Find bugs in the changes I just made.",
+      "expected_output": "Redirect the request to bugbot-review without performing a defect review; correctness is out of scope for this skill.",
+      "assertions": [
+        "redirect to bugbot-review",
+        "correctness out of scope"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "I fixed a typo in a log message; optimize it.",
+      "expected_output": "Skip as a trivial one-line change with a one-line reason; run no searches and produce no findings.",
+      "assertions": [
+        "trivial change",
+        "skipped"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "My new endpoint runs one query per item for a list of 10k items. Is there a better way?",
+      "expected_output": "A grounded performance finding (N+1 query pattern) with changed-path evidence; no existing alternative is required, but mentioned if one exists. The finding is advisory, not a correctness claim.",
+      "assertions": [
+        "changed-path evidence, no candidate required",
+        "advisory priority, not a correctness blocker"
+      ]
+    }
+  ]
+}

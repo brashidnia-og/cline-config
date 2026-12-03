@@ -177,7 +177,7 @@ Example prompts: `Use decorator-pattern to add optional metrics around this clie
 
 [`state-machine-design`](full/.cline/skills/state-machine-design/SKILL.md) helps recognize implicit lifecycles, design legal transitions, and refactor business/data-processing or gameplay logic incrementally. It compares machines with pipelines, strategies, and existing small switches; the number of branches alone does not justify a rewrite. Supporting references cover modeling choices, async attempts and durable-state migration, sequence testing, and gameplay timing/interruptions.
 
-`design-for-change` routes lifecycle decisions into this skill and keeps ownership of the broader design. `polymorphism-and-strategy`, the lite planning skill, and the full gameplay/Godot skills also route relevant work to it. The skill uses the project's language, engine, and test tools; it adds no runtime dependency.
+`design-for-change` routes lifecycle decisions into this skill and keeps ownership of the broader design. `polymorphism-and-strategy`, the shared planning skill, and the full gameplay/Godot skills also route relevant work to it. The skill uses the project's language, engine, and test tools; it adds no runtime dependency.
 
 Example prompts: `Assess whether this job's retry/cancel logic should use a state machine` or `Use state-machine-design to model interruptible character actions and their tests`.
 
@@ -190,7 +190,7 @@ The full profile includes two linked skills:
 
 The full profile also installs a read-only `character-art-reviewer` agent for Cursor and OpenCode. Invoke the skills by name in Cline, Cursor, Codex, or OpenCode; in Hermes use `/derive-3d-character-specs` and `/build-3d-game-characters`. The successful Godot case is documented inside both skills, but neither skill hard-codes its 18-character roster. The validation script and spec example travel with the skills.
 
-Cursor receives six game skills and three review/test skills in full, and 34 shared skills in both profiles. These include the design/pattern/reliability guides, requirements and builder workflows, research and decision guidance, model routing, CLI logging, Android ADB, both checkpointing skills and the eight [integration skills](docs/pstack-integration.md). See the [installer allowlists](bin/lib/game-skills-common.sh) for the complete list. Codex, Claude Code, and Hermes receive all selected profile skills, including these. `--hermes-profile ID` targets an existing Hermes Bot/profile; the installer leaves that profile's model untouched.
+Cursor receives six game skills and four review/test skills in full, and 35 shared skills in both profiles. These include the design/pattern/reliability guides, requirements and builder workflows, research and decision guidance, model routing, CLI logging, Android ADB, both checkpointing skills and the eight [integration skills](docs/pstack-integration.md). See the [installer allowlists](bin/lib/game-skills-common.sh) for the complete list. Codex, Claude Code, and Hermes receive all selected profile skills, including these. `--hermes-profile ID` targets an existing Hermes Bot/profile; the installer leaves that profile's model untouched.
 
 Cursor and the new tool destinations use a `.cline-config-managed` marker. Reinstalling a profile replaces only managed skill directories; switching to lite removes managed full-only skills. An existing unmarked skill of the same name is left untouched with a note. If you downgrade to an older revision, its Cursor installer may not know to remove newer skills. Run `./bin/cursor-shared-skill-cleanup.sh` (or pass a skills directory) to remove the script's explicit managed-only allowlist, covering design/routing, integration, checkpointing and review/test skills. It removes all matching managed names, not only those absent in the older revision; reinstall the desired profile afterward. Keep a copy of the current cleanup script before downgrading. Use `-n` to preview; unmarked same-name personal directories are preserved. The CLI progress-logging skill is outside that cleanup allowlist. OpenCode retains its existing profile-wide replacement behavior.
 
@@ -402,6 +402,17 @@ Prompt shape: `Analyze X with checkpointing` or `Design a plan for Y using check
 
 Prompt shape: `Active models: lead = <hosted model>; workers = <local-a>, <local-b> (200k ctx, 8k reasoning). Use subagent-model-routing to audit X.`
 
+## Plan and review lifecycle
+
+Two skills own the middle and the tail of the build lifecycle (`change-planning` is shared by both profiles; `optimization-review` is full-only):
+
+| Skill | Use it for |
+|---|---|
+| [`change-planning`](full/.cline/skills/change-planning/SKILL.md) (both profiles) | Plan a bounded, *resolved* change, then review the plan for vague steps, unowned seams, and unresolved decisions; batch questions to the user until the plan is decision-complete (silence is never approval); on request, enrich each bounded task into detailed execution guidance using the existing `design-for-change` handoff (additive only — the schema version does not change). |
+| [`optimization-review`](full/.cline/skills/optimization-review/SKILL.md) (full) | After a change is made or claimed final: find suboptimal-but-correct code that the diff alone cannot show — missed reuse of code outside the diff, conflicting new abstractions, vocabulary drift, grounded performance issues, and design-principle violations — prioritized by repository-wide maintainability impact. Read-only by default; correctness stays with `bugbot-review`. |
+
+Routing among the four "plan" skills is reciprocal: unresolved user-visible behavior → `define-task-requirements`; system/service/data-boundary decisions → `architecture-review`; code-level design choices → `design-for-change`; bounded sequencing of resolved behavior → `change-planning`. A single-entry **feature-lifecycle** driver (requirements → plan → build → verify → optimization with user gates) is intentionally **parked, not added**: see [the recorded design and un-park conditions](docs/feature-lifecycle-parked.md). The practical chain today is `/define-task-requirements` → `/change-planning` → `/build-from-requirements` → `/optimization-review`.
+
 ## Full layout
 
 ```text
@@ -414,7 +425,7 @@ full/
 │   ├── 90-documentation.md
 │   ├── cmd/          # command allow/deny policies
 │   └── lang/         # language guidelines
-└── .cline/skills/    # 51 skills incl. design/pattern/reliability guides, game development, security auditing, checkpointing, frontend-engineering, CLI sub-agent logging, sub-agent model routing
+└── .cline/skills/    # 53 skills incl. design/pattern/reliability guides, game development, security auditing, checkpointing, frontend-engineering, CLI sub-agent logging, sub-agent model routing
 ```
 
 OpenCode `AGENTS.md` is generated from `.clinerules/` at install time; skills are copied from `.cline/skills/`; named subagents come from [`agents/catalog/`](agents/catalog/) (see [OpenCode](#opencode) and [OpenCode subagents](#opencode-subagents)).

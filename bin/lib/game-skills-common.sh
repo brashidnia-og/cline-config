@@ -21,6 +21,7 @@ GAME_SKILLS=(
 CURSOR_FULL_REVIEW_SKILLS=(
   architecture-review
   bugbot-review
+  optimization-review
   test-engineering
 )
 CURSOR_SHARED_SKILLS=(
@@ -49,6 +50,7 @@ CURSOR_SHARED_SKILLS=(
   state-machine-design
   subagent-model-routing
   cli-subagent-progress-logging
+  change-planning
   define-task-requirements
   define-product-requirements
   build-from-requirements

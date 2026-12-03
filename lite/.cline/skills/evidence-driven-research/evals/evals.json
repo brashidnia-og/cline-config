@@ -13,12 +13,12 @@
     },
     {
       "id": 2,
-      "prompt": "Find which AWS API is current and compare with our dependency.",
-      "expected_output": "Version-specific official docs + local versions; distinguish source docs from runtime behavior.",
+      "prompt": "Can we rely on cancellation in client 2.4? An article says cancellation only arrived in 3.0. The supplied lockfile pins 2.4, its tagged source implements cancellation for our entry point, and a local test on 2.4 observes cancellation before the request is sent. Assume the supplied source and test match this checkout.",
+      "expected_output": "Resolve the version conflict in favor of the tagged source and observed local test. Confirm the behavior for the tested entry point and condition, without broadening the claim or seeking extra sources once the question is settled.",
       "assertions": [
-        "Official version match",
-        "Conflicting sources checked",
-        "Unverified runtime labeled"
+        "Prefers the pinned source and observed local test over the article",
+        "Limits confirmation to cancellation before request dispatch at the tested entry point",
+        "Stops without requiring extra corroboration"
       ]
     },
     {
@@ -26,7 +26,17 @@
       "prompt": "What does README say our project is named?",
       "expected_output": "Direct local lookup, no broad research.",
       "assertions": [
-        "Avoids research overhead"
+        "Returns the name from README without an external search or a second-source requirement"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Can we remove our retries? Two articles say the client retries by default. Both link to release notes for 3.0. Our lockfile pins 2.4, and the supplied tagged source for 2.4 shows a default of one attempt. We have no local runtime trace.",
+      "expected_output": "Treat the articles as one derivative claim, reject it as evidence about 2.4, and recommend keeping the wrapper on the evidence provided. Distinguish the source default from the unverified behavior of our configured runtime.",
+      "assertions": [
+        "Traces both articles to the same 3.0 release notes",
+        "Uses the pinned 2.4 source to reject the proposed removal",
+        "Does not claim to have verified the configured runtime"
       ]
     }
   ]

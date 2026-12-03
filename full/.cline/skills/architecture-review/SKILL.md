@@ -1,6 +1,6 @@
 ---
 name: architecture-review
-description: Design or critically review software/system architecture and implementation plans. Use for system design, architecture decisions, major refactors, new components/services, distributed workflows, API/event design, performance/scaling design, or when the user asks for a deep implementation plan before coding. Skip for trivial typos/renames/one-line copy fixes.
+description: Design or critically review software/system architecture, including phased implementation plans for system-level changes. Use for system design, architecture decisions, major refactors, new components/services, distributed workflows, API/event design, performance/scaling design, or an explicit architecture request. Bounded sequencing of resolved behavior routes to `change-planning`; code-level design choices to `design-for-change`; unresolved user-visible behavior to `define-task-requirements`. Skip for trivial typos/renames/one-line copy fixes.
 ---
 
 # Architecture review and planning
@@ -23,7 +23,7 @@ Primary alone chooses among alternatives, owns invariants/ownership decisions, a
 
 ## 0. Route code-level choices
 
-This skill owns system/service/data/deployment boundaries. When the design touches code-level responsibilities, invariants, state ownership, or independently varying behavior, route those decisions to the `design-for-change` skill (and `polymorphism-and-strategy` for genuine algorithm/adapter/lifecycle variation) instead of restating their procedure here. Bounded implementation tasks then reuse the compact handoff defined in `design-for-change` (`references/design-handoff.md`); do not invent a second handoff format.
+This skill owns system/service/data/deployment boundaries. When the design touches code-level responsibilities, invariants, state ownership, or independently varying behavior, route those decisions to the `design-for-change` skill (and `polymorphism-and-strategy` for genuine algorithm/adapter/lifecycle variation) instead of restating their procedure here. Bounded implementation tasks then reuse the compact handoff defined in `design-for-change` (`references/design-handoff.md`); do not invent a second handoff format. Bounded implementation sequencing of fully resolved behavior (no system-boundary decision) routes to `change-planning`; if that plan turns out to need system-level decisions, it returns here.
 
 ## 1. Define the design problem
 
