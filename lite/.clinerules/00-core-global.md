@@ -27,6 +27,8 @@ Trivial edit → just do it. Real design choice → `design-for-change` (variati
 
 For adapters, dependency injection, pipelines/chains, commands, observers/events, composites, idempotency/retries, outbox, and cache policy, use the focused routing table in `design-for-change`. Factory/Builder/composition-root guidance also lives there. Select the relevant concern rather than loading the whole catalog; all of these guides are installed in lite.
 
+For nontrivial changes, use `design-for-change` for the relevant SOLID principles. Prioritize concrete design problems introduced or worsened by the change, especially at shared boundaries. Plan the smallest fix that preserves caller behavior, with a check for the affected contract. Keep unrelated cleanup out of scope; in reviews, cite the affected caller or contract and report maintainability separately from demonstrated defects.
+
 ## Skill execution (subagents)
 Skills run on the primary. Choose by capability (user "solo" / "no subagents" → Solo):
 1. **Delegated** (OpenCode/Cursor): `@agent`/Task for noisy search/logs/diffs; primary keeps ledgers, verdicts, gate. Children return short digests only. No parallel competing owners.

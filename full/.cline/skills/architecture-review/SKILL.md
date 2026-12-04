@@ -25,6 +25,8 @@ Primary alone chooses among alternatives, owns invariants/ownership decisions, a
 
 This skill owns system/service/data/deployment boundaries. When the design touches code-level responsibilities, invariants, state ownership, or independently varying behavior, route those decisions to the `design-for-change` skill (and `polymorphism-and-strategy` for genuine algorithm/adapter/lifecycle variation) instead of restating their procedure here. Bounded implementation tasks then reuse the compact handoff defined in `design-for-change` (`references/design-handoff.md`); do not invent a second handoff format. Bounded implementation sequencing of fully resolved behavior (no system-boundary decision) routes to `change-planning`; if that plan turns out to need system-level decisions, it returns here.
 
+In a design challenge, use the relevant SOLID checks from `design-for-change` to prioritize concrete coupling or caller-contract risks at shared boundaries. Name the impacted callers, compare the smallest correction with the proposed design, and require a way to verify the affected behavior.
+
 ## 1. Define the design problem
 
 Establish:

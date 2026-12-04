@@ -26,6 +26,9 @@ Before creating a new abstraction:
 
 Do not introduce a layer solely to satisfy CLEAN/SOLID terminology. Do not create pass-through abstractions that add indirection without ownership, aggregation, policy, isolation, or independent test value.
 
+## SOLID in plans and reviews
+For nontrivial changes, use `design-for-change` to assess the relevant SOLID principles. Prioritize concrete coupling, unclear ownership, or contract risk introduced or worsened by the change, especially at shared boundaries. Plan the smallest fix that preserves caller behavior, with a check for the affected contract. Keep unrelated cleanup out of scope. In reviews, cite the affected caller or contract and the concrete cost; report maintainability separately from demonstrated correctness defects.
+
 ## Ownership and boundaries
 Prefer clear answers to:
 - What invariant must remain true?

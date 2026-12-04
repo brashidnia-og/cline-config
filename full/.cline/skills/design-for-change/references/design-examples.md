@@ -42,3 +42,19 @@ What varies: a list feature whose filtering, sorting, and pagination can each ch
 - **Chosen:** plain components + hooks (`useFilteredItems(items, filter)`, …) composed in the page component; data ownership explicit (URL for filters, component state for selection, server cache for data).
 - **Rejected:** converting the composition into an imperative class hierarchy or a `ListManager` interface — it fights React's model, duplicates state, and adds a layer that owns nothing.
 - **Contract:** each concern has one owner; derived data is computed, not synchronized; adding a variation touches one hook or component.
+
+## 6. Second payment provider — SOLID at a real boundary
+
+Suppose checkout calls one vendor directly. A second provider needs different request formatting and timeout handling. Trace the charge flow and its callers before deciding what to extract.
+
+| Principle | Evidence and smallest useful change | When simpler is enough |
+|---|---|---|
+| **Single responsibility** | Checkout policy and vendor request formatting change for different reasons. Keep checkout policy in checkout and vendor mapping in the integration. | Keep steps that change together in one cohesive function. |
+| **Open/closed** | If adding a provider changes repeated branches in the charge flow, move selection to one wiring point and keep the common flow stable. | A single exhaustive switch is fine for a small, closed set; use configuration when only endpoints or limits vary. |
+| **Liskov substitution** | A matching signature says little about behavior. Run the same caller-facing checks for both providers: a decline stays a decline, a timeout after a possible charge is indeterminate, and retrying with the same key cannot cause a second charge if the caller relies on that guarantee. | If one provider cannot uphold the shared contract, narrow or change the contract explicitly, or keep that operation separate. |
+| **Interface segregation** | Checkout only needs to charge; refunds and reports have other callers. Keep the checkout-facing contract limited to the operations it uses. | Keep operations together when the same callers need them under the same contract. |
+| **Dependency inversion** | If checkout policy imports vendor SDK types, let checkout define the operation and outcomes it needs and let integrations translate vendor types at the edge. | Use an ordinary function or direct call where there is no dependency crossing that couples policy to infrastructure. |
+
+**Plan:** First pin the existing checkout outcomes with focused checks. Establish the narrow boundary with the existing provider, then wire in the second and run the same contract checks through each. Keep unrelated refund or reporting cleanup separate.
+
+**Review:** A reachable path that treats an ambiguous timeout as a safe failure and retries with a new key breaks the charge contract. Repeated provider-selection branches are maintainability feedback unless there is evidence they already cause a reachable defect. Cite the caller, explain the impact, and propose the smallest correction.

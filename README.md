@@ -114,10 +114,15 @@ Scripts detect **macOS** or **Linux** and install into the tools' user directori
 ```bash
 ./bin/install-full.sh --project /path/to/your-project
 ./bin/install-lite.sh --project /path/to/your-project
-./bin/install-full.sh --project /path/to/your-project --force   # replace an existing project AGENTS.md
 ```
 
-Cline gets `.clinerules/` + `.cline/`; OpenCode gets `.opencode/skills/` + `.opencode/agents/`; Cursor gets `.cursor/agents/`, game skills (full profile), and the shared design/pattern/reliability skills described below plus `subagent-model-routing`, `cli-subagent-progress-logging`, and `android-wireless-adb` (both profiles). Codex gets `.agents/skills/` + `.codex/agents/`; Claude Code gets `CLAUDE.md` + `.claude/rules/`, `.claude/skills/`, and `.claude/agents/`. Codex, OpenCode, and Hermes share the generated project `AGENTS.md`. Project MCP settings go to `.codex/config.toml` and `.mcp.json`; Hermes MCP remains profile-scoped. A personal project `AGENTS.md` or `CLAUDE.md` is preserved unless `--force` is passed (a backup is made first). Hermes skills install in its default or selected profile, even in project mode.
+Cline gets `.clinerules/` + `.cline/`; OpenCode gets `.opencode/skills/` + `.opencode/agents/`; Cursor gets `.cursor/agents/`, game skills (full profile), and the shared design/pattern/reliability skills described below plus `subagent-model-routing`, `cli-subagent-progress-logging`, and `android-wireless-adb` (both profiles). Codex gets `.agents/skills/` + `.codex/agents/`; Claude Code gets `CLAUDE.md` + `.claude/rules/`, `.claude/skills/`, and `.claude/agents/`. Codex, OpenCode, and Hermes share the project `AGENTS.md`; one renderer updates it per install (Codex if enabled, otherwise Hermes if enabled, otherwise OpenCode). Project MCP settings go to `.codex/config.toml` and `.mcp.json`; Hermes MCP remains profile-scoped. Hermes skills install in its default or selected profile, even in project mode.
+
+### How rule updates coexist with other installers
+
+- In global and project `AGENTS.md` and `CLAUDE.md`, cline-config appends a section between `<!-- cline-config:begin rules -->` and `<!-- cline-config:end rules -->`. Reinstalls replace that section in place. Put your own rules outside those markers. The old `--force` option is accepted for compatibility and no longer replaces the whole file.
+- Known, unmodified legacy whole-file installs are backed up and migrated automatically. If a legacy file's boundary is unknown, the installer leaves it alone. To migrate it, put the two markers on their own lines around just the old cline-config content and reinstall. Fix missing or duplicate markers before reinstalling.
+- In native Cline rules directories, each installed rule carries its own ownership comment. Switching profiles removes only marked stale rules or exact copies recognized from a legacy install. Same-name rules with unknown content are preserved and reported.
 
 ### Codex, Claude Code, and Hermes
 
@@ -144,6 +149,8 @@ The read-only `game-performance-reviewer` agent checks profiler evidence and bef
 ### Design patterns and reliability (`full/` and `lite/`)
 
 Both profiles include the following focused guides. Each supports explanation, planning, implementation, and review, starts with repository evidence and a fit check, and defines ownership, failure semantics, and meaningful verification. Examples are illustrative rather than assumed project APIs.
+
+For nontrivial changes, [the SOLID example](full/.cline/skills/design-for-change/references/design-examples.md#6-second-payment-provider--solid-at-a-real-boundary) shows how to turn design principles into scoped plan steps and evidence-backed review observations.
 
 | Skill | Use it for |
 |---|---|

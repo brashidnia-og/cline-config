@@ -36,7 +36,7 @@ Look for, in order of importance:
 3. **Vocabulary drift** — names that diverge from the codebase's established terms for the same concept.
 4. **Grounded performance** — only with evidence: caller context proving a hot path, or a complexity/allocation/N+1/unbounded-growth analysis of the changed code. No “this could be faster” without a reachable path.
 5. **Simplicity** — over-engineering, dead code, or needless indirection introduced by this change.
-6. **Design-principle violations** — SRP creep, branch ladders where `polymorphism-and-strategy`'s decision procedure says restructure, cohesion drift, a class growing toward god-class. Invoke the matching pattern skill's decision procedure for the structural judgment; route full redesigns to `architecture-review`.
+6. **Design-principle violations** — use the relevant SOLID checks from `design-for-change` when the diff introduces or worsens a costly responsibility, coupling, or interface problem. Cite the affected caller or contract and the smallest correction. Invoke the matching pattern skill for a focused structural judgment; route full redesigns to `architecture-review`.
 
 ## 4. Evidence bar
 Evidence is scoped to the finding class:

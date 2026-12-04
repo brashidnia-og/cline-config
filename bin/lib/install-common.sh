@@ -215,8 +215,7 @@ Options:
   --skip-claude       Skip Claude Code rules, skills, agents, and MCP
   --skip-hermes       Skip Hermes skills, role guide, and MCP
   --hermes-profile ID Install Hermes skills/MCP into an existing profile
-  --force             Project mode only: replace existing project AGENTS.md / CLAUDE.md
-                      (existing files are backed up first)
+  --force             Deprecated; rule installs always preserve content outside our block
 
 Global destinations (auto-detected):
   Cline rules:     macOS  ~/Documents/Cline/Rules
@@ -339,6 +338,13 @@ sync_tree() {
   cp -a "${src}/." "$dest/"
 }
 
+sync_profile_rules() {
+  local tool="$1" profile="$2" destination="$3" dry_run="$4"
+  local -a args=()
+  [[ "$dry_run" != "1" ]] || args+=(--dry-run)
+  python3 "${REPO_ROOT}/bin/lib/rule_files.py" "$tool" "$profile" "$destination" ${args[@]+"${args[@]}"}
+}
+
 install_profile() {
   local profile="$1"
   shift
@@ -347,7 +353,6 @@ install_profile() {
   local project_dir=""
   local skip_mcp=0
   local skip_opencode=0
-  local force=0
   local hermes_profile=""
   local skip_codex=0 skip_claude=0 skip_hermes=0
 
@@ -383,7 +388,7 @@ install_profile() {
         shift 2
         ;;
       --force)
-        force=1
+        info "--force is deprecated; rule installs preserve content outside the cline-config block."
         shift
         ;;
       *)
@@ -411,7 +416,6 @@ install_profile() {
 
   local -a multitool_args=(--profile "$profile")
   [[ "$dry_run" == "1" ]] && multitool_args+=(--dry-run)
-  [[ "$force" == "1" ]] && multitool_args+=(--force)
   [[ "$skip_codex" == "1" ]] && multitool_args+=(--skip-codex)
   [[ "$skip_claude" == "1" ]] && multitool_args+=(--skip-claude)
   [[ "$skip_hermes" == "1" ]] && multitool_args+=(--skip-hermes)
@@ -423,18 +427,22 @@ install_profile() {
     [[ -d "$project_dir" ]] || die "project dir not found: $project_dir"
     project_dir="$(cd "$project_dir" && pwd)"
     info "Installing ${profile} into project: ${project_dir}"
+    sync_profile_rules cline "$profile" "${project_dir}/.clinerules" "$dry_run"
     if [[ "$dry_run" == "1" ]]; then
-      info "  [dry-run] sync ${rules_src}/ -> ${project_dir}/.clinerules/"
       info "  [dry-run] sync ${profile_root}/.cline/ -> ${project_dir}/.cline/"
       info "  [dry-run] note: MCP settings are global; run ./bin/install-mcp.sh separately"
     fi
     if [[ "$dry_run" != "1" ]]; then
-      sync_tree "$rules_src" "${project_dir}/.clinerules" 0
       mkdir -p "${project_dir}/.cline"
       sync_tree "${profile_root}/.cline" "${project_dir}/.cline" 0
     fi
     if [[ "$skip_opencode" -eq 0 ]]; then
-      install_opencode_project "$profile_root" "$project_dir" "$dry_run" "$force"
+      # Codex (or Hermes without Codex) renders the shared file via multitool.py.
+      local opencode_writes_rules=0
+      if [[ "$skip_codex" == "1" && "$skip_hermes" == "1" ]]; then
+        opencode_writes_rules=1
+      fi
+      install_opencode_project "$profile_root" "$project_dir" "$dry_run" "$opencode_writes_rules"
       refresh_opencode_config_best_effort "$dry_run"
     else
       info "Skipping OpenCode install (--skip-opencode)."
@@ -453,7 +461,7 @@ install_profile() {
     info "  ${project_dir}/.clinerules     (Cline project rules)"
     info "  ${project_dir}/.cline/skills    (Cline project skills)"
     if [[ "$skip_opencode" -eq 0 ]]; then
-      info "  ${project_dir}/AGENTS.md       (OpenCode project rules, generated)"
+      info "  ${project_dir}/AGENTS.md       (shared project rules)"
       info "  ${project_dir}/.opencode/skills (OpenCode project skills)"
       info "  ${project_dir}/.opencode/agents (OpenCode project agents)"
     fi
@@ -477,7 +485,7 @@ install_profile() {
   info "  Skills: ${skills_dest}"
   info "  Cursor agents: ${cursor_agents_dest}"
 
-  sync_tree "$rules_src" "$rules_dest" "$dry_run"
+  sync_profile_rules cline "$profile" "$rules_dest" "$dry_run"
   sync_tree "$skills_src" "$skills_dest" "$dry_run"
 
   if [[ "$skip_opencode" -eq 0 ]]; then

@@ -105,7 +105,11 @@ HANDOFF_FIELDS = [
 def load_multitool():
     spec = importlib.util.spec_from_file_location("cline_config_multitool", MULTITOOL)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    sys.path.insert(0, str(MULTITOOL.parent))
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.pop(0)
     return module
 
 
@@ -580,7 +584,7 @@ class ShellRendererTests(unittest.TestCase):
         self.assert_pattern_skills_installed("full")
 
         self.assertTrue((self.home / "occonfig" / "AGENTS.md").is_file())
-        self.assertIn("cline-config:generated",
+        self.assertIn("cline-config:begin rules",
                       (self.home / "occonfig" / "AGENTS.md").read_text())
         agents_md = (self.home / "occonfig" / "AGENTS.md").read_text()
         self.assertIn("explicitly selected model", agents_md)
@@ -717,12 +721,68 @@ class ShellRendererTests(unittest.TestCase):
         self.assertEqual("personal state machine skill\n",
                          (destinations[0] / "state-machine-design" / "SKILL.md").read_text())
 
+    def test_rules_install_keeps_external_rules_and_updates_selected_profile(self):
+        agents = self.home / "occonfig" / "AGENTS.md"
+        agents.parent.mkdir()
+        prefix = b"# External OpenCode rules\nkeep this line"
+        suffix = b"\n\n# Another installer's rules\r\nkeep these too"
+        agents.write_bytes(prefix)
+
+        cline = self.project / ".clinerules"
+        cline.mkdir()
+        personal = cline / "personal.md"
+        personal.write_bytes(b"Personal Cline rule.\n")
+        collision = cline / "00-core-global.md"
+        collision.write_bytes(b"Another installer's Cline rule.\n")
+        # An unchanged rule from an older install can be recognized by its contents.
+        stale_relative = Path("lang/20-lang-kotlin.md")
+        (cline / stale_relative.parent).mkdir()
+        shutil.copyfile(ROOT / "full/.clinerules" / stale_relative, cline / stale_relative)
+
+        result = self.run_installer("full", "--skip-mcp")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertTrue(agents.read_bytes().startswith(prefix + b"\n\n"))
+        self.assertEqual(1, agents.read_bytes().count(b"<!-- cline-config:begin rules -->"))
+        self.assertIn(b"profile=full", agents.read_bytes())
+        agents.write_bytes(agents.read_bytes() + suffix)
+
+        result = self.run_installer("lite", "--skip-mcp")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertTrue(agents.read_bytes().startswith(prefix + b"\n\n"))
+        self.assertTrue(agents.read_bytes().endswith(suffix))
+        self.assertEqual(1, agents.read_bytes().count(b"<!-- cline-config:begin rules -->"))
+        self.assertIn(b"profile=lite", agents.read_bytes())
+        self.assertNotIn(b"profile=full", agents.read_bytes())
+
+        project_args = ("--project", str(self.project), "--skip-mcp")
+        project_agents = self.project / "AGENTS.md"
+        project_agents.write_bytes(prefix)
+        result = self.run_installer("full", *project_args)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn(b"tool=Codex", project_agents.read_bytes())
+        self.assertEqual(1, project_agents.read_bytes().count(b"<!-- cline-config:begin rules -->"))
+        full_only_rule = cline / "50-code-style-architecture.md"
+        self.assertTrue(full_only_rule.is_file())
+        self.assertTrue((cline / stale_relative).read_bytes().startswith(b"---\n"))
+        self.assertEqual(b"Another installer's Cline rule.\n", collision.read_bytes())
+
+        result = self.run_installer("lite", *project_args)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertTrue(project_agents.read_bytes().startswith(prefix))
+        self.assertIn(b"profile=lite tool=Codex", project_agents.read_bytes())
+        self.assertEqual(b"Personal Cline rule.\n", personal.read_bytes())
+        self.assertEqual(b"Another installer's Cline rule.\n", collision.read_bytes())
+        self.assertFalse(full_only_rule.exists())
+        self.assertFalse((cline / stale_relative).exists())
+        self.assertTrue((cline / "50-verify.md").is_file())
+
     def test_opencode_project_install_reports_mismatch_and_keeps_global(self):
         stale = self.home / "occonfig" / "skills" / "subagent-model-routing"
         stale.mkdir(parents=True)
         (stale / "SKILL.md").write_text("stale global copy\n")
 
-        result = self.run_installer("lite", "--project", str(self.project), "--skip-mcp")
+        result = self.run_installer(
+            "lite", "--project", str(self.project), "--skip-mcp", "--skip-codex", "--skip-hermes")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("MISMATCH", result.stdout)
         self.assertIn("subagent-model-routing", result.stdout)
@@ -733,7 +793,7 @@ class ShellRendererTests(unittest.TestCase):
                          "mismatched global skill must not be duplicated into the project")
         self.assertTrue((project_skills / "change-planning" / "SKILL.md").is_file(),
                          "non-conflicting project skills are still installed")
-        self.assertTrue((self.project / "AGENTS.md").is_file())
+        self.assertIn(b"profile=lite tool=OpenCode", (self.project / "AGENTS.md").read_bytes())
 
     def test_opencode_project_install_skips_identical_global_without_warning(self):
         global_dir = self.home / "occonfig" / "skills"
