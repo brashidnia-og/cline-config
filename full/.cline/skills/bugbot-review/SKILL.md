@@ -108,6 +108,8 @@ Separate:
 
 A missing test alone is not automatically a product bug. Maintainability observations (duplicated decisions, coupling, needless layers, poor testability) stay in that category: they never receive a severity, are never counted in bug or security totals, and never bypass the reachable-path/confidence bar above — regardless of how confidently they are stated. A substantially architectural request ("is this design right?") is not a defect review: route it to the `architecture-review` skill (and `@architecture-reviewer` when installed) and note here that it was routed out of scope.
 
+When maintainability is in scope, apply the relevant SOLID checks from `design-for-change` to problems introduced or worsened by the diff. Rank observations by concrete cost to the affected callers or contracts and suggest the smallest fix. Keep bug-only and security-only reviews focused on their requested findings.
+
 Severity:
 - **Critical:** exploitable security, funds/data corruption, auth bypass, outage.
 - **High:** serious correctness/core flow/tenant leakage/migration/race risk.

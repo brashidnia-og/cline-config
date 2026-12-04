@@ -13,6 +13,8 @@ import tempfile
 import time
 import tomllib
 
+from rule_files import sync_rule_block
+
 ROOT = Path(__file__).resolve().parents[2]
 MARKER = "cline-config:managed"
 SKILL_MARKER = ".cline-config-managed"
@@ -187,19 +189,9 @@ def render_rules(profile, tool):
     return f"<!-- {MARKER} profile={profile} tool={tool} -->\n\n" + "\n\n".join(pieces) + "\n"
 
 
-def sync_rules(profile, root, tool, dry, force=False):
+def sync_rules(profile, root, tool, dry):
     target = (root / "CLAUDE.md") if tool == "Claude Code" else (root / "AGENTS.md")
-    replace_main = True
-    if target.exists() and not managed_file(target):
-        if not force:
-            note(f"preserved personal rules {target} (use --force to replace)")
-            replace_main = False
-        elif dry:
-            note(f"[dry-run] back up personal rules {target}")
-        else:
-            backup(target)
-    if replace_main:
-        write(target, render_rules(profile, tool), dry)
+    sync_rule_block(target, render_rules(profile, tool), dry)
     if tool == "Claude Code":
         source = ROOT / profile / ".clinerules"
         destination = root / ".claude" / "rules" if root.name != ".claude" else root / "rules"
@@ -264,18 +256,20 @@ def remove_legacy_game_skills(parent, dry):
 
 
 def install(args):
+    if args.force:
+        note("--force is deprecated; rule installs preserve content outside the cline-config block.")
     src = ROOT / args.profile / ".cline" / "skills"
     home = Path.home()
     project = Path(args.project).resolve() if args.project else None
     if not args.skip_codex:
         base = project or home / ".codex"
-        sync_rules(args.profile, base, "Codex", args.dry_run, args.force)
+        sync_rules(args.profile, base, "Codex", args.dry_run)
         sync_skills(src, (project / ".agents" / "skills") if project else home / ".agents" / "skills", args.dry_run, "Codex")
         sync_agents(args.profile, base / ".codex" / "agents" if project else base / "agents", "codex", args.dry_run)
         remove_legacy_game_skills((project / ".codex" / "skills") if project else home / ".codex" / "skills", args.dry_run)
     if not args.skip_claude:
         base = project or home / ".claude"
-        sync_rules(args.profile, base, "Claude Code", args.dry_run, args.force)
+        sync_rules(args.profile, base, "Claude Code", args.dry_run)
         sync_skills(src, base / ".claude" / "skills" if project else base / "skills", args.dry_run, "Claude Code")
         sync_agents(args.profile, base / ".claude" / "agents" if project else base / "agents", "claude", args.dry_run)
     if not args.skip_hermes:
@@ -287,7 +281,7 @@ def install(args):
         if project:
             # AGENTS.md is shared with Codex/OpenCode; avoid competing generators.
             if args.skip_codex:
-                sync_rules(args.profile, project, "Hermes", args.dry_run, args.force)
+                sync_rules(args.profile, project, "Hermes", args.dry_run)
             else:
                 note("Hermes reads the project AGENTS.md generated for Codex")
         sync_skills(src, hroot / "skills" / "cline-config", args.dry_run, "Hermes")

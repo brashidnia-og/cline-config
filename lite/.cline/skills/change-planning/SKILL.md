@@ -30,6 +30,8 @@ Separate shared behavior from independent variation (constants vs algorithms vs 
 ## 5. Sequence
 Ordered steps with: files/contracts touched, intended behavior, validation per step, migration/rollback if relevant. No vague “update backend” steps. If implementation follows, emit one bounded task per independently verifiable responsibility using the compact handoff from `design-for-change` (`references/design-handoff.md`): objective, owned files, contracts/invariants, acceptance, escalation. Plain-language briefs are fine for research.
 
+When a SOLID concern changes the sequence, identify the affected caller or contract, the cost of leaving it as-is, and the smallest required step. Put any prerequisite refactor before the feature step that relies on it, and name the check that proves callers still work. Prioritize problems introduced or worsened by the change; leave unrelated cleanup out of the plan.
+
 ## 6. Risks
 Compatibility, security, concurrency, failure/partial success, operability.
 

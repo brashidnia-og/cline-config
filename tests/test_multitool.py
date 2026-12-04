@@ -71,18 +71,57 @@ class MultitoolInstallTests(unittest.TestCase):
         self.run_installer("install", "--profile", "lite")
         self.assertEqual(content, alias.read_text())
 
-    def test_project_rules_force_and_dry_run(self):
-        agents = self.project / "AGENTS.md"
-        agents.write_text("personal instructions\n")
+    def test_project_rules_replace_only_managed_block(self):
+        begin = b"<!-- cline-config:begin rules -->"
+        end = b"<!-- cline-config:end rules -->"
+        prefix = b"# Other rules\r\n\r\n<!-- other-tool:begin rules -->\r\n"
+        suffix = b"\r\n<!-- other-tool:end rules -->\r\npersonal instructions"
+        original = prefix + begin + b"\r\nold generated content\r\n" + end + suffix
+        for name in ("AGENTS.md", "CLAUDE.md"):
+            (self.project / name).write_bytes(original)
+
         self.run_installer("install", "--profile", "lite", "--project", str(self.project), "--dry-run")
-        self.assertEqual("personal instructions\n", agents.read_text())
-        self.run_installer("install", "--profile", "lite", "--project", str(self.project))
-        self.assertEqual("personal instructions\n", agents.read_text())
-        self.assertTrue((self.project / ".claude/rules").exists() is False)
+        for name in ("AGENTS.md", "CLAUDE.md"):
+            self.assertEqual(original, (self.project / name).read_bytes())
+        self.assertFalse((self.project / ".claude").exists())
+
         self.run_installer("install", "--profile", "full", "--project", str(self.project), "--force")
-        self.assertIn("cline-config:managed", agents.read_text())
-        self.assertTrue(list(self.project.glob("AGENTS.md.bak-*")))
+        for name in ("AGENTS.md", "CLAUDE.md"):
+            updated = (self.project / name).read_bytes()
+            self.assertTrue(updated.startswith(prefix + begin + b"\r\n"))
+            self.assertTrue(updated.endswith(end + suffix))
+            self.assertEqual(1, updated.count(begin))
+            self.assertIn(b"profile=full", updated)
+            self.assertNotIn(b"old generated content", updated)
         self.assertTrue(list((self.project / ".claude/rules").glob("cline-config-*.md")))
+
+        self.run_installer("install", "--profile", "lite", "--project", str(self.project), "--skip-codex")
+        for name in ("AGENTS.md", "CLAUDE.md"):
+            updated = (self.project / name).read_bytes()
+            self.assertTrue(updated.startswith(prefix + begin + b"\r\n"))
+            self.assertTrue(updated.endswith(end + suffix))
+            self.assertEqual(1, updated.count(begin))
+            self.assertIn(b"profile=lite", updated)
+            self.assertNotIn(b"profile=full", updated)
+        self.assertIn(b"tool=Hermes", (self.project / "AGENTS.md").read_bytes())
+
+    def test_malformed_markers_and_ambiguous_legacy_rules_are_preserved(self):
+        begin = b"<!-- cline-config:begin rules -->\n"
+        end = b"<!-- cline-config:end rules -->\n"
+        for original in (
+            begin + b"# Missing end\n",
+            begin + end + begin + end,
+            b"<!-- cline-config:managed profile=lite tool=Codex -->\n# External rules\n",
+        ):
+            with self.subTest(original=original):
+                agents = self.project / "AGENTS.md"
+                agents.write_bytes(original)
+                result = self.run_installer(
+                    "install", "--project", str(self.project), "--force",
+                    "--skip-claude", "--skip-hermes",
+                )
+                self.assertEqual(original, agents.read_bytes())
+                self.assertIn("left untouched", result.stdout)
 
     def test_mcp_preserves_existing_servers_and_settings(self):
         codex = self.home / ".codex" / "config.toml"

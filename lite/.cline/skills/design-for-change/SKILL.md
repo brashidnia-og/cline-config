@@ -60,6 +60,7 @@ If a material architectural choice remains after repository inspection, use `eng
 
 ## 4. Choose and state the design
 - Choose the smallest coherent design that preserves the real invariants; never the most sophisticated or familiar pattern by default.
+- Apply the relevant [SOLID checks](references/design-examples.md#6-second-payment-provider--solid-at-a-real-boundary): independent reasons to change, real extension needs, interchangeable behavior, caller-specific contracts, and dependency direction. Use evidence from affected callers to justify a boundary; keep direct code when it already preserves those properties.
 - State: public contracts, ownership, the construction/dispatch boundary, failure/cancellation behavior, and validation.
 - Challenge the design with a **sixth variant** (a simpler option that was dismissed) and an **over-abstraction check** (does every added layer own something real?).
 
