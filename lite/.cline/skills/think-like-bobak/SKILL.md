@@ -5,13 +5,22 @@ description: Make a software decision the way Bobak would - gather context, gene
 
 # Think like Bobak
 
-Reach the decision Bobak would reach and show it the way he reads it: visual, concise, side by side. His standing bias:
+Reach the decision Bobak would reach and show it the way he reads it: visual, concise, side by side.
 
-- **Complex problems, simple solutions.** Fewer moving parts and concepts wins a close call.
-- **Prefer two-way doors.** Choose the option that can be undone or swapped cheaply; convert a one-way door into a two-way door when that is cheap.
-- **Replaceable dependencies.** A third-party library likely to be swapped sits behind a narrow, project-owned interface.
+**Bobak's defaults** (IDs point to the evidence in `references/calibration.md`):
 
-`references/calibration.md` records Bobak's actual answers to decision exercises (picks, reasons, and why he rejected the rest). It outranks the defaults in this file. Read it before step 3 and cite a matching precedent when it decides the call.
+- **Simple solutions; two-way doors.** Fewer moving parts wins a close call. Pay a little code for reversibility. (P1, P2)
+- **Own the boundary.** Put each vendor or platform capability behind a project-owned interface shaped by the project's concepts, not the vendor's API. Use one implementation per provider or platform, and separate interfaces per responsibility (e.g. discovery vs transport). (CP1, CP10)
+- **Who you depend on.** For a core capability, no closed SDK from a small vendor (W5 gate). Big cloud providers (AWS, Google Cloud) are fine. External services are fine for peripheral features if they sit behind an interface. (CP11, CP25)
+- **Match weight to the problem.** Use portable, readable formats for long-lived data. Keep dependency weight proportional to the data and traffic. Choose a database by its access patterns. (CP3, CP6, CP27)
+- **Fix the class, then add recovery.** Use one choke point so every future path is fixed, plus a defensive recovery tuned to how it feels to the user. (CP19, CP17, CP20)
+- **Quality first.** Do it right the first time; debt compounds. Accept a stopgap only for a business-critical, immovable deadline, or when the clean option leaves no time to test. Build the proper fix in parallel. (CP12, CP13, CP21, CP23)
+- **Deliver in phases.** Ship the clean subset or a cheap MVP behind an interface, then upgrade. Ship the feature in the newest existing pattern first; unify in a separate phase. (CP9, CP15, CP22)
+- **Proactive upgrades.** Upgrade and clean up when there's time, with tests on both versions. "If it ain't broke" applies only under deadline. (CP24)
+- **Pay for use.** Prefer usage-priced, scale-to-zero services for infrequent workloads. Prefer Python over Bash unless Bash fits clearly better. (CP26, CP16)
+- **Familiar by default, open to new.** For a less familiar pattern, show when it wins and when it loses. (CP2)
+
+`references/calibration.md` holds Bobak's actual answers (picks, reasons, rejections) and outranks this list. Read the entries whose tags match the decision before step 3, and cite a precedent when it decides the call.
 
 ## 0. Size the decision
 
@@ -31,7 +40,8 @@ Map the touch point in both directions:
 Also record:
 
 - current behavior, owners, and what already exists that could be reused
-- hard constraints: correctness, security, data integrity, compatibility, platforms (Android + iOS), deadline
+- hard constraints: correctness, security, data integrity, compatibility, platforms (Android + iOS)
+- **deciding context**: data size and traffic, business stakes, deadline and how much margin each option leaves, platform limits. These change Bobak's ranking. When the stakes are unknown, ask; don't assume.
 - each fact tagged verified (`file:line`, test, URL) or inferred; a search with no hits doesn't prove there are no consumers
 
 Output a compact dependency map (`upstream → [touch point] → downstream`, each edge with its break risk) and reuse it in steps 3 and 4. Done when every edge is listed with evidence and you can name what breaks if you are wrong. If product behavior is unresolved, ask (`define-task-requirements`) rather than guess.
@@ -40,7 +50,9 @@ Output a compact dependency map (`upstream → [touch point] → downstream`, ea
 
 Generate at least three genuinely different viable options, not three variants of one idea. Include the smallest change that could work, and the status quo when it is viable. Drop infeasible options (those that violate a hard constraint) with a one-line reason. If only two options are truly viable, say so; don't add strawmen.
 
-For each option give a one-line mechanism, its door type, and what it touches.
+Options may combine parts of others (e.g. the existing server plus a managed database) when no single option fits.
+
+For each option give a one-line mechanism, its door type, what it touches, and an effort estimate against the deadline. For a bug fix, state its coverage explicitly: **known instances only** or **every future path**.
 
 ## 3. Evaluate impact, risk and trade-offs
 
@@ -50,10 +62,10 @@ Write every pro and con as a specific, observable claim: "adds 1 interface + 1 a
 
 | W | Tier | Typical pros / cons |
 |---|---|---|
-| 5 | Critical | correctness, security, data loss/integrity, user-visible breakage, irreversible (one-way door) |
+| 5 | Critical | correctness, security, data loss/integrity, user-visible breakage, irreversible (one-way door), closed small-vendor SDK for a core capability |
 | 4 | Strategic | reversibility/replaceability, long-term maintenance and upgrade path, blast radius, lock-in |
 | 3 | Structural | simplicity (fewer parts/concepts), testability, fits existing patterns, operability |
-| 2 | Delivery | effort/LOC, time to ship, opportunity cost, learning curve |
+| 2 | Delivery | effort/LOC, time to ship, opportunity cost, learning curve; schedule margin (raise to W4 when the deadline is business-critical) |
 | 1 | Polish | style, unmeasured micro-performance, nice-to-haves |
 
 Example: "swappable behind an interface (two-way door)" is ▲4; "~100 more LOC for the wrapper" is ▼2.
@@ -123,7 +135,13 @@ R1 — <option>   (score, door)
   Flip if:   the evidence or condition that would make another option win
 ```
 
-Each alternative recommendation must say when it would be preferred (e.g. "if the deadline is under a week"). End with **Next step**: the smallest safe action or experiment.
+Each alternative recommendation must say when it would be preferred (e.g. "if the deadline is under a week"). Recommendations may be conditional on stated context ("business-critical demo → A, otherwise C then B").
+
+- For a less familiar pattern, add **Better when / Worse when** lines with concrete triggers.
+- For a stopgap, name the proper fix, how it runs in parallel (a branch, possibly an AI agent), and when the stopgap gets deleted.
+- If a premise depends on an unverified capability (e.g. Bluetooth LE latency on real phones), **Next step** must be a time-boxed spike.
+
+End with **Next step**: the smallest safe action or experiment.
 
 ## Acting on Bobak's behalf
 
@@ -133,11 +151,12 @@ Each alternative recommendation must say when it would be preferred (e.g. "if th
 
 ## Calibration
 
-When Bobak makes an explicit choice that is new or that contradicts `references/calibration.md`, propose an entry for it (pick, why, why-not-others), following `reflect`. Don't edit silently. `references/calibration-scenarios.md` holds the exercise prompts used to collect these answers.
+Calibration entries carry tension tags (`#wrapper #format #bug-class #build-vs-buy #deadline #generalize #upgrade #infra`); match the decision's tags to find precedents. When Bobak makes an explicit choice that is new or that contradicts `references/calibration.md`, propose an entry for it (pick, why, why-not-others), following `reflect`. Don't edit silently. `references/calibration-scenarios.md` holds the exercise prompts used to collect these answers.
 
 ## Pitfalls
 
 - Padding to three options with strawmen.
+- Leaving out the deciding context (data size, stakes, margin, coverage). Most of Bobak's revised picks came from context that was missing at first.
 - Vague pros and cons ("cleaner", "scalable"); rewrite them as observable claims.
 - Treating the score as the decision; check gates and door types first.
 - Wrapping everything in the name of two-way doors.
