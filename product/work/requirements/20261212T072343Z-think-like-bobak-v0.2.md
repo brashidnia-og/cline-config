@@ -59,6 +59,8 @@ parent_product: none
 
 **Acceptance:** section matches the shape of existing fan-out sections; the brief and schema are in `templates/`; evals assert that delegation is skipped for a single-module decision, that an overlapping skill is named, and that a disagreement triggers why/why-not questions.
 
+**Status:** done (commit 5eb5395). Evals 4–7 added; installer dry-runs (full, lite) include the skill and `templates/`; test suite passes. The evals are structural scenarios, not measured model results.
+
 ### Phase 3: Small-model support
 
 1. `scripts/decide.py` (stdlib, Python ≥ 3.11). Input: JSON options (name, door, simplicity, blast radius, effort, pros/cons with W and a `?` flag, scenario beats). Output: Markdown tables A and B plus a score line. It applies the W5 gate, tie-break (≤ 2 points → door, then simplicity) and **completeness checks** (≥ 3 options or a stated reason, every claim weighted, every option in every scenario beat, every recommendation has why/give-up/exit/flip). Non-zero exit with actionable messages.
