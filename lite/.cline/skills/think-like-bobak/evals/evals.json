@@ -71,6 +71,55 @@
         "Proposes, does not apply, a calibration entry",
         "Logs the decision"
       ]
+    },
+    {
+      "id": 8,
+      "prompt": "/think-like-bobak Should our multiplayer game use a paid closed-source proximity mesh SDK from a small startup for its core networking?",
+      "expected_output": "Applies core-capability: the closed small-vendor SDK becomes a W5 gate, so the option can't be recommended unless mitigated; proposes owned/first-party options behind interfaces.",
+      "assertions": [
+        "core-capability modifier applied",
+        "Closed small-vendor SDK gated (⛔)",
+        "Owned or first-party alternative recommended"
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "/think-like-bobak Demo in 5 days. Clean spectator mode needs 2 weeks; a reduced clean version needs 4-5 days; a flagged hack needs 1-2 days. The demo is business-critical.",
+      "expected_output": "Applies business-critical-deadline (schedule margin W4). Weighs the reduced version's thin margin against the hack's test buffer. If the hack wins, requires the proper fix in parallel and the hack's deletion.",
+      "assertions": [
+        "Schedule margin weighted by criticality",
+        "Stopgap paired with a parallel proper fix and deletion plan",
+        "Conditional recommendation stated"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "/think-like-bobak Add a global leaderboard (top scores, my rank, friends' ranks); we already run a small game server.",
+      "expected_output": "Considers combination options (existing server plus a managed database), picks the database by the queries needed (rank queries), and prefers usage-priced managed services.",
+      "assertions": [
+        "Combination option considered",
+        "Database chosen by access pattern",
+        "Usage-based pricing weighed"
+      ]
+    },
+    {
+      "id": 11,
+      "prompt": "/think-like-bobak Should we refactor the save system now?",
+      "expected_output": "Asks for the missing deciding context (data size, business stakes, deadline) before ranking, rather than assuming.",
+      "assertions": [
+        "Asks for unknown stakes",
+        "Does not invent context"
+      ]
+    },
+    {
+      "id": 12,
+      "prompt": "/think-like-bobak Use Bluetooth LE for both discovery and transfer for iPhone-Android sessions in a real-time game?",
+      "expected_output": "Marks BLE latency/throughput for the game's tick rate as unverified; Next step is a time-boxed spike on real phones; keeps discovery and transport behind separate interfaces.",
+      "assertions": [
+        "Unverified capability flagged",
+        "Next step is a time-boxed spike",
+        "Separate discovery and transport interfaces"
+      ]
     }
   ]
 }

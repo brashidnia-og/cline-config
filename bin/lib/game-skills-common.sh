@@ -60,6 +60,7 @@ CURSOR_SHARED_SKILLS=(
   agent-skill-evaluation
   explain-clearly
   android-wireless-adb
+  think-like-bobak
 )
 GAME_SKILL_MARKER=".cline-config-managed"
 

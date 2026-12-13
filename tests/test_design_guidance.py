@@ -572,7 +572,7 @@ class ShellRendererTests(unittest.TestCase):
         cursor_skills = self.home / ".cursor" / "skills"
         managed = [p for p in cursor_skills.iterdir()
                    if p.is_dir() and (p / SKILL_DIR_MARKER).is_file()]
-        self.assertEqual(45, len(managed), "full Cursor = 10 full-only + 35 shared skills")
+        self.assertEqual(46, len(managed), "full Cursor = 10 full-only + 36 shared skills")
         for name in PSTACK_SKILLS | {"checkpointed-analysis", "persistent-analysis-store", "architecture-review", "bugbot-review", "optimization-review", "test-engineering"}:
             self.assertTrue((cursor_skills / name / "SKILL.md").is_file(), name)
         for name in ("change-planning", "design-for-change", "polymorphism-and-strategy",
@@ -617,7 +617,7 @@ class ShellRendererTests(unittest.TestCase):
         cursor_skills = self.home / ".cursor" / "skills"
         managed = [p.name for p in cursor_skills.iterdir()
                    if p.is_dir() and (p / SKILL_DIR_MARKER).is_file()]
-        self.assertEqual(35, len(managed), "lite keeps exactly the shared Cursor skills")
+        self.assertEqual(36, len(managed), "lite keeps exactly the shared Cursor skills")
         for name in PSTACK_SKILLS | {"checkpointed-analysis", "persistent-analysis-store"}:
             self.assertIn(name, managed)
         for name in ("architecture-review", "bugbot-review", "optimization-review", "test-engineering"):
