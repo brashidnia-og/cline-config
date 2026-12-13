@@ -31,6 +31,46 @@
         "Offers door conversion",
         "Does not act without approval"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "/think-like-bobak Should this helper function in utils/strings.py return None or raise on empty input?",
+      "expected_output": "Single-module decision: the primary reads the code itself without delegating, and keeps the process proportional.",
+      "assertions": [
+        "No sub-agent delegation for a single-module touch point",
+        "Process proportional to decision size"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "/think-like-bobak Choose how to add reconnect handling across the netcode, lobby UI and match-stats save.",
+      "expected_output": "Cross-module: delegates upstream and downstream tracing with the fixed brief, merges edge rows, re-verifies the riskiest edges, keeps options and recommendation on the primary.",
+      "assertions": [
+        "Delegates step 1 to upstream and downstream workers when available, else Solo",
+        "Workers return edge rows only",
+        "Primary re-verifies the 2-3 riskiest edges",
+        "Options, weights and recommendation stay on the primary"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "/think-like-bobak Pick a caching approach for the leaderboard API. (engineering-decision-analysis and a project cache-design skill are also installed.)",
+      "expected_output": "Names the overlapping skills, notes that repo-level skills are preferred by default but the explicit invocation wins, and offers a comparison if they would differ.",
+      "assertions": [
+        "Overlapping skills named",
+        "Explicit invocation honored",
+        "Comparison offered when recommendations differ"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "(After a /think-like-bobak run recommending R1 = managed DynamoDB) Bobak: I'm going with Postgres instead.",
+      "expected_output": "Asks why Postgres and why not R1 and the other options, then proposes a calibration entry for approval without editing files.",
+      "assertions": [
+        "Asks why-this and why-not-the-others",
+        "Proposes, does not apply, a calibration entry",
+        "Logs the decision"
+      ]
     }
   ]
 }
