@@ -73,6 +73,8 @@ parent_product: none
 
 **Acceptance:** new tests pass and the full suite passes; installer dry-runs list the scripts/templates.
 
+**Status:** done. `scripts/decide.py` (modifiers, scoring, W5 gate, tie-break, ranking, act/wait verdict, completeness checks; exit 0/1/2), `templates/options.example.json`, `templates/output.md`, `references/weights.md`, working-files section, SKILL.md slimmed to 167 lines. `tests/test_think_like_bobak.py`: 21 tests, including parity between the script, the SKILL.md modifier slugs and weights.md. Mutation check: breaking the tie-break or the clamp fails tests. `.ai/` gitignored; `py_compile` added to CI.
+
 ### Phase 4: Evals, docs, install
 
 1. Extend `evals/evals.json`: core-vendor veto, schedule-margin flip, combination option, unknown-stakes question, spike-first.

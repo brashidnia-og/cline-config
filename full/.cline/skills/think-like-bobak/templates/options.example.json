@@ -1,0 +1,83 @@
+{
+  "decision": "How should the game send gameplay analytics (~25 event sites)?",
+  "map": "match.gd, shop.gd, net_session.gd (25 sites) ─▶ [analytics calls] ─▶ Firebase SDK (Android + iOS plugin)\n                                                       └─▶ dashboards/funnels ⚠ (event names are a contract)",
+  "modifiers": ["peripheral-feature"],
+  "product_visible": false,
+  "options": [
+    {
+      "id": "A",
+      "name": "Call the Firebase SDK directly",
+      "door": "costly",
+      "simplicity": 5,
+      "blast_radius": "High · 25 call sites",
+      "effort": "S",
+      "edges_touched": "25 call sites + SDK",
+      "tradeoff": "fastest now; every provider switch touches 25 sites",
+      "claims": [
+        {"text": "nothing new to learn", "dir": "pro", "tags": ["simpler"]},
+        {"text": "25 sites to edit on a provider switch", "dir": "con", "tags": ["lock-in"]},
+        {"text": "Firebase SDK leaks into gameplay code", "dir": "con", "tags": ["external-dependency"]}
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Analytics interface + Firebase implementation",
+      "door": "two-way",
+      "simplicity": 4,
+      "blast_radius": "Low · 1 interface, 1 class",
+      "effort": "S",
+      "edges_touched": "25 call sites → 1 interface",
+      "tradeoff": "~60 LOC now for a one-file provider switch",
+      "claims": [
+        {"text": "provider swappable in one file", "dir": "pro", "tags": ["swappable"]},
+        {"text": "one new concept", "dir": "pro", "w": 2},
+        {"text": "~60 LOC wrapper", "dir": "con", "tags": ["more-code"]}
+      ]
+    },
+    {
+      "id": "C",
+      "name": "Event bus with pluggable sinks",
+      "door": "two-way",
+      "simplicity": 2,
+      "blast_radius": "Med · bus + listeners",
+      "effort": "M",
+      "edges_touched": "25 emit sites + bus + sinks",
+      "tradeoff": "many listeners per event, at the cost of indirection",
+      "claims": [
+        {"text": "provider swappable; many listeners per event", "dir": "pro", "tags": ["swappable"]},
+        {"text": "harder to trace who handles an event", "dir": "con", "w": 3},
+        {"text": "string event names fail silently", "dir": "con", "w": 3, "inferred": true},
+        {"text": "bus + sinks code", "dir": "con", "tags": ["more-code"]}
+      ]
+    }
+  ],
+  "scenario": {
+    "title": "A player wins a match and the game records match_end {winner, duration}",
+    "beats": [
+      {"beat": "Happy path", "outcomes": {"A": ["ok", "logged"], "B": ["ok", "logged"], "C": ["ok", "logged via listener"]}},
+      {"beat": "Firebase drops a param over its limit", "outcomes": {"A": ["fail", "fix at many sites"], "B": ["ok", "fixed in adapter"], "C": ["ok", "fixed in sink"]}},
+      {"beat": "Switch to Amplitude in 12 months", "outcomes": {"A": ["fail", "edit 25 sites"], "B": ["ok", "new class + 1 line"], "C": ["ok", "new sink"]}},
+      {"beat": "Achievements also react to match_end", "outcomes": {"A": ["cost", "edit match code"], "B": ["cost", "edit match code"], "C": ["ok", "add a listener"]}}
+    ]
+  },
+  "recommendations": [
+    {
+      "option": "B",
+      "why": "▲4 provider swappable for ▼2 code; simplest two-way door",
+      "give_up": "match code still calls each system directly",
+      "exit_path": "add a fan-out implementation or move to a bus later",
+      "flip_if": "a second unrelated system must react to the same events",
+      "better_when": "one capability with a swappable provider",
+      "worse_when": "many systems react to the same game event"
+    },
+    {
+      "option": "C",
+      "when": "two or more systems (achievements, audio, quests) react to the same events",
+      "why": "decouples emitters from all listeners",
+      "give_up": "traceability; silent typos in event names",
+      "exit_path": "listeners can call the B interface underneath",
+      "flip_if": "only analytics ever listens"
+    }
+  ],
+  "next_step": "Add the Analytics interface and FirebaseAnalytics; migrate 2 event sites and verify in Firebase DebugView"
+}

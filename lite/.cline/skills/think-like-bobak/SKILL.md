@@ -80,7 +80,7 @@ Write every pro and con as a specific, observable claim: "adds 1 interface + 1 a
 | 2 | Delivery | effort/LOC, time to ship, opportunity cost, learning curve; schedule margin (raise to W4 when the deadline is business-critical) |
 | 1 | Polish | style, unmeasured micro-performance, nice-to-haves |
 
-Example: "swappable behind an interface (two-way door)" is ▲4; "~100 more LOC for the wrapper" is ▼2.
+Example: "swappable behind an interface (two-way door)" is ▲4; "~100 more LOC for the wrapper" is ▼2. Classify each claim with a tag from `references/weights.md` instead of inventing a weight; override the default only with a stated reason.
 
 Scoring rules:
 
@@ -92,18 +92,18 @@ Scoring rules:
 
 **Context modifiers.** Adjust a claim's weight when step 1's deciding context matches a row. Clamp the result to W1–W5. Apply a modifier only when its context is verified or stated by Bobak; mark inferred context with `?`. List the modifiers you applied in one line under table A, e.g. `Modifiers: small-data (SQLite dep ▼3→▼4)`.
 
-| Context | Adjustment | From |
-|---|---|---|
-| Data must outlive releases or the engine | lock-in / format cons +1 | C2 |
-| Small data or low traffic | heavy-dependency cons +1 | C2 |
-| Core capability (the product depends on it) | closed small-vendor dependency → ▼5 (gate) | C4 |
-| Peripheral feature behind an interface | external managed dependency → ▼2 | C1, C8 |
-| Big cloud provider (AWS, Google Cloud) | vendor-risk con −1 | C8 |
-| Business-critical, immovable deadline | schedule margin → W4; stopgap allowed only with the proper fix in parallel | C5 |
-| Time available | deferring an upgrade, cleanup or refactor → ▼2 | C5, C7 |
-| Infrequent workload | always-on fixed cost → ▼3 | C8 |
-| Bug class with several paths | "known instances only" coverage → ▼4 | C3 |
-| User-facing timing (timeouts, retries) | an unresearched value → `?`, and Next step = research or spike | C3 |
+| Slug | Context | Adjustment | From |
+|---|---|---|---|
+| `long-lived-data` | Data must outlive releases or the engine | `lock-in` cons +1 | C2 |
+| `small-data` | Small data or low traffic | `heavy-dependency` cons +1 | C2 |
+| `core-capability` | Core capability (the product depends on it) | `closed-vendor` cons → ▼5 (gate) | C4 |
+| `peripheral-feature` | Peripheral feature behind an interface | `external-dependency` cons → ▼2 | C1, C8 |
+| `big-cloud-provider` | Big cloud provider (AWS, Google Cloud) | `vendor-risk` cons −1 | C8 |
+| `business-critical-deadline` | Business-critical, immovable deadline | `schedule-margin` → W4; stopgap allowed only with the proper fix in parallel | C5 |
+| `time-available` | Time available | `deferral` cons → ▼2 | C5, C7 |
+| `infrequent-workload` | Infrequent workload | `always-on-cost` cons → ▼3 | C8 |
+| `bug-class` | Bug class with several paths | `known-instances-only` cons → ▼4 | C3 |
+| `user-facing-timing` | User-facing timing (timeouts, retries) | `unresearched-timing` → `?`, and Next step = research or spike | C3 |
 
 Door types:
 
@@ -117,38 +117,9 @@ Cheap ways to convert a door: feature flag, interface/adapter at the boundary, v
 
 ## 4. Present: visual, concise
 
-Use exactly these tables, in this order. No paragraphs between them. Keep each cell to about 12 words or fewer.
+Output, in order: **Map** (the step-1 dependency map, risky edges marked `⚠`), **A. At a glance** (ranked; door, simplicity dots, blast radius, effort, score), the **Modifiers** line, **B. Pros / cons** (▲W/▼W claims, edges touched, key trade-off), and **C. Scenario walkthrough**. For C, use one concrete product scenario with 3–5 beats (happy path, failure/edge case, a change in 6–12 months, rollback), with `✅`/`⚠️`/`❌` plus the observable outcome per option. No paragraphs between blocks; keep cells to about 12 words or fewer.
 
-**Map.** Lead with the step-1 dependency map as a short block, marking risky edges with `⚠`:
-
-```text
-GameUI.rejoin ─┐
-NetSession.poll ┼─▶ [NetworkSession.close] ─▶ clients: peer_disconnected ⚠ (no END → "reconnecting")
-Back button ───┘                           └─▶ lobby state, match stats save
-```
-
-**A. At a glance**
-
-| | Option | Door | Simplicity | Blast radius | Effort | Score |
-|---|---|---|---|---|---|---|
-| A | Thin interface + adapter | ↔ | ●●●●○ | Low · 3 files | S | +7 |
-| B | … | ⇢ | ●●○○○ | High · 4 modules | L | ⛔ |
-
-Simplicity is shown as 1–5 dots (5 = simplest). Effort is S/M/L/XL. Blast radius is Low/Med/High plus a concrete count.
-
-**B. Pros / cons**
-
-| Option | Pros | Cons | Edges touched | Key trade-off |
-|---|---|---|---|---|
-| A | ▲4 lib swappable · ▲3 one new concept | ▼2 +80 LOC | 3 call sites | flexibility now for a little more code |
-
-**C. Scenario walkthrough.** Use one concrete scenario from the actual product (name the user, the action and the data) with 3–5 beats: the happy path, a failure or edge case, a change in 6–12 months (swap the library, add a platform, 10× load), and a rollback.
-
-| Beat | A | B | C |
-|---|---|---|---|
-| Player rejoins after Wi-Fi drop | ✅ resumes from snapshot | ⚠️ full reload, ~3 s | ❌ kicked to lobby |
-
-`✅` works · `⚠️` works at a cost · `❌` fails or is blocked. Each cell states the observable outcome.
+**Use the script.** Write the options, claims (tags or weights), modifiers, scenario and recommendations as JSON shaped like `templates/options.example.json`, then run `python3 scripts/decide.py <file>` (from this skill's directory). It applies the modifiers, scores, W5 gate, tie-break, ranking and the act/wait verdict, renders every block, and exits 1 with a list of what's missing. Fix and rerun until it passes. Without Python, follow `templates/output.md` by hand.
 
 ## 5. Recommend
 
@@ -169,6 +140,10 @@ Each alternative recommendation must say when it would be preferred (e.g. "if th
 - If a premise depends on an unverified capability (e.g. Bluetooth LE latency on real phones), **Next step** must be a time-boxed spike.
 
 End with **Next step**: the smallest safe action or experiment.
+
+## Working files
+
+Keep each step's result in the project's scratch area (`.ai/think-like-bobak/<decision-slug>/` by convention; never commit it): `step1-map.md` (edge rows + deciding context), `step2-options.md`, `options.json` (steps 3–5), `decision.md` (script output). Each step reads only the previous step's file, not the whole conversation. This keeps a small context window usable and lets another session resume.
 
 ## Acting on Bobak's behalf
 
