@@ -78,6 +78,21 @@ Scoring rules:
 - Mark inferred claims with `?`.
 - When the top two scores are within 2 points, prefer the better door type, then the simpler option.
 
+**Context modifiers.** Adjust a claim's weight when step 1's deciding context matches a row. Clamp the result to W1–W5. Apply a modifier only when its context is verified or stated by Bobak; mark inferred context with `?`. List the modifiers you applied in one line under table A, e.g. `Modifiers: small-data (SQLite dep ▼3→▼4)`.
+
+| Context | Adjustment | From |
+|---|---|---|
+| Data must outlive releases or the engine | lock-in / format cons +1 | C2 |
+| Small data or low traffic | heavy-dependency cons +1 | C2 |
+| Core capability (the product depends on it) | closed small-vendor dependency → ▼5 (gate) | C4 |
+| Peripheral feature behind an interface | external managed dependency → ▼2 | C1, C8 |
+| Big cloud provider (AWS, Google Cloud) | vendor-risk con −1 | C8 |
+| Business-critical, immovable deadline | schedule margin → W4; stopgap allowed only with the proper fix in parallel | C5 |
+| Time available | deferring an upgrade, cleanup or refactor → ▼2 | C5, C7 |
+| Infrequent workload | always-on fixed cost → ▼3 | C8 |
+| Bug class with several paths | "known instances only" coverage → ▼4 | C3 |
+| User-facing timing (timeouts, retries) | an unresearched value → `?`, and Next step = research or spike | C3 |
+
 Door types:
 
 - `↔` **two-way**: can be undone or swapped within days; no data, contract or protocol migration; few callers.

@@ -41,6 +41,9 @@ parent_product: none
 3. Step 1/2 rules: every option states the deciding context (data size, traffic, business stakes, deadline/margin, platform limits). Ask when stakes are unknown; conditional recommendations are allowed. Options may be **combinations** (C8 hybrid). Spell out "known instances only" vs "every future path".
 4. Step 5 rules: for a less familiar pattern add "better when / worse when" (CP2). When a premise depends on an unverified capability (e.g. BLE latency), Next step = spike.
 5. Tag calibration entries by tension (`#wrapper #format #bug-class #build-vs-buy #deadline #generalize #upgrade #infra`).
+6. (Added 2026-12-12, D7) **Context-modifiers table**: deciding context adjusts specific weights, each row citing its calibration ID; applied modifiers listed under table A.
+
+**Status:** done (commit cd4b364 + modifiers commit).
 
 **Acceptance:** each new rule cites its calibration ID; SKILL.md ≤ ~220 lines; full and lite identical; `python3 -m unittest discover -s tests` passes.
 
@@ -50,8 +53,11 @@ parent_product: none
 2. **Size gate:** delegate only when the touch point spans more than 1 module or crosses a boundary; otherwise the primary reads the code itself.
 3. **Worker brief** (fixed): entry symbol(s), searches to run, max files, output schema, stop rules. **Edge-row schema:** `from, to, kind, break_risk, evidence (file:line), verified|inferred`. Workers return rows only, no prose.
 4. The primary merges the rows, re-verifies the 2–3 riskiest edges itself, and owns steps 2–5.
+5. (D8) **Disagreement loop:** log each run's recommendation (`.ai/think-like-bobak/decisions.md`: date, decision, R1, modifiers applied). When Bobak's actual pick differs, ask why-this / why-not-the-others and propose a calibration entry for approval. When it matches, note which modifier decided it. Never edit calibration without approval.
+6. (D9) **Helper fallback:** if a referenced skill or role (evidence-driven-research, blast-radius, define-task-requirements, adapter-pattern, design-for-change, reflect, @explore, @scout) is unavailable, perform that step inline.
+7. (D10) **Overlapping skills:** when another installed skill covers the same decision (e.g. `engineering-decision-analysis` or a repo-level/project skill), name it to Bobak. Repo-level skills are preferred by default. An explicit `/think-like-bobak` invocation wins for that decision. Offer a side-by-side comparison when the two would recommend differently.
 
-**Acceptance:** section matches the shape of existing fan-out sections; the brief and schema are in `templates/`; an eval asserts that delegation is skipped for a single-module decision.
+**Acceptance:** section matches the shape of existing fan-out sections; the brief and schema are in `templates/`; evals assert that delegation is skipped for a single-module decision, that an overlapping skill is named, and that a disagreement triggers why/why-not questions.
 
 ### Phase 3: Small-model support
 
@@ -92,9 +98,13 @@ parent_product: none
 | D4 | Keep the name `think-like-bobak` in this public repo | Yes | Phase 4 |
 | D5 | Branch `feat/think-like-bobak` from `main`, one PR per phase or one PR total? | One branch, one PR, commit per phase | Phase 1 |
 | D6 | Run Phase 4.4 small-model eval (local Qwen) | Yes, after Phase 3 | Phase 4 |
+| D7 | Context-modifiers table | Yes (accepted) | Phase 1 |
+| D8 | Disagreement loop | Yes (accepted) | Phase 2 |
+| D9 | Helper fallback | Yes (accepted) | Phase 2 |
+| D10 | Name overlapping skills; repo-level preferred unless /think-like-bobak invoked; offer comparison | Yes (accepted, with Bobak's nuance) | Phase 2 |
 
 ## Open calibration follow-ups (non-blocking)
 
-- C3: 30 s silent-loss timeout UX (normal exits are instant with B).
-- C5: parallel B branch caveats (merge drift).
-- C8: leaderboard rank queries vs DynamoDB fit.
+- C3: timeout value to be researched (real-world connectivity loss, best practice): CP28. Resolved as a rule; the value itself is project work, not skill work.
+- C5: resolved (CP23 conditions).
+- C8: resolved (Postgres).
