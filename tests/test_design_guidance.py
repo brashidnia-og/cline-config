@@ -62,7 +62,7 @@ FULL_SKILLS = {
     "define-task-requirements", "define-product-requirements",
     "build-from-requirements", "product-builder",
     "android-wireless-adb", "evidence-driven-research", "engineering-decision-analysis",
-    "agent-skill-evaluation", "explain-clearly",
+    "agent-skill-evaluation", "explain-clearly", "think-like-bobak",
 } | PATTERN_SKILLS | PSTACK_SKILLS
 LITE_SKILLS = {
     "change-planning", "checkpointed-analysis",
@@ -71,7 +71,7 @@ LITE_SKILLS = {
     "subagent-model-routing", "define-task-requirements",
     "define-product-requirements", "build-from-requirements", "product-builder",
     "android-wireless-adb", "evidence-driven-research", "engineering-decision-analysis",
-    "agent-skill-evaluation", "explain-clearly",
+    "agent-skill-evaluation", "explain-clearly", "think-like-bobak",
 } | PATTERN_SKILLS | PSTACK_SKILLS
 FULL_AGENTS = [
     "explore", "general", "planner", "architecture-reviewer",
@@ -90,7 +90,7 @@ SHARED_SKILLS = [
     "define-task-requirements", "define-product-requirements",
     "build-from-requirements", "product-builder",
     "evidence-driven-research", "engineering-decision-analysis",
-    "agent-skill-evaluation", "explain-clearly", "android-wireless-adb",
+    "agent-skill-evaluation", "explain-clearly", "android-wireless-adb", "think-like-bobak",
     *sorted(PATTERN_SKILLS),
     *sorted(PSTACK_SKILLS),
 ]
@@ -189,8 +189,8 @@ class SourceTreeTests(unittest.TestCase):
                          {p.name for p in full_tree.iterdir() if (p / "SKILL.md").is_file()})
         self.assertEqual(LITE_SKILLS,
                          {p.name for p in lite_tree.iterdir() if (p / "SKILL.md").is_file()})
-        self.assertEqual(53, len(FULL_SKILLS))
-        self.assertEqual(36, len(LITE_SKILLS))
+        self.assertEqual(54, len(FULL_SKILLS))
+        self.assertEqual(37, len(LITE_SKILLS))
 
     def test_hermes_game_skill_evaluations_and_references(self):
         # Fixtures document candidate behaviors, not measured model improvements.
@@ -565,7 +565,7 @@ class ShellRendererTests(unittest.TestCase):
         self.assertIn(AGENT_MARKER, arch_text)
 
         oc_skills = self.home / "occonfig" / "skills"
-        self.assertEqual(53, len([p for p in oc_skills.iterdir() if p.is_dir()]))
+        self.assertEqual(54, len([p for p in oc_skills.iterdir() if p.is_dir()]))
         self.assertTrue((oc_skills / "design-for-change" / "references" / "design-handoff.md").is_file())
         self.assertTrue((self.home / ".cline" / "skills" / "polymorphism-and-strategy" / "SKILL.md").is_file())
 
@@ -612,7 +612,7 @@ class ShellRendererTests(unittest.TestCase):
         oc_agents = self.home / "occonfig" / "agents"
         self.assertEqual(8, len(list(oc_agents.glob("*.md"))))
         self.assertFalse((oc_agents / "architecture-reviewer.md").exists())
-        self.assertEqual(36, len([p for p in (self.home / "occonfig" / "skills").iterdir() if p.is_dir()]))
+        self.assertEqual(37, len([p for p in (self.home / "occonfig" / "skills").iterdir() if p.is_dir()]))
 
         cursor_skills = self.home / ".cursor" / "skills"
         managed = [p.name for p in cursor_skills.iterdir()

@@ -1,0 +1,144 @@
+---
+name: think-like-bobak
+description: Make a software decision the way Bobak would - gather context, generate at least three options, weigh pros and cons on his priority scale (reversibility, simplicity, blast radius), compare options in a real-world scenario table and recommend with explicit trade-offs. Use /think-like-bobak for a feature or fix choice, or when an agent must make a material call on his behalf; skip trivial or convention-determined edits.
+---
+
+# Think like Bobak
+
+Reach the decision Bobak would reach and show it the way he reads it: visual, concise, side by side. His standing bias:
+
+- **Complex problems, simple solutions.** Fewer moving parts and concepts wins a close call.
+- **Prefer two-way doors.** Choose the option that can be undone or swapped cheaply; convert a one-way door into a two-way door when that is cheap.
+- **Replaceable dependencies.** A third-party library likely to be swapped sits behind a narrow, project-owned interface.
+
+`references/calibration.md` records Bobak's actual answers to decision exercises (picks, reasons, and why he rejected the rest). It outranks the defaults in this file. Read it before step 3 and cite a matching precedent when it decides the call.
+
+## 0. Size the decision
+
+- Trivial or decided by convention: skip the flow and give a one-line rationale.
+- Everything else: run steps 1–5. Keep each step proportional to the decision; output length is a cost to the reader.
+
+## 1. Gather context
+
+State the problem in one sentence and give one observable success criterion. Then dive into the codebase. Read the real code, not just names or docs, and use `evidence-driven-research` for consequential unknowns.
+
+Map the touch point in both directions:
+
+- **Upstream** (what feeds it): callers, entry points (UI, network, CLI, scheduler), input data and its sources, config/flags, and the dependencies and versions it relies on. Find out who can send it something unexpected.
+- **Downstream** (what consumes it): direct and transitive callers, persisted state and save/file formats, network protocols and peers on older versions, events/signals and listeners, APIs, tests, build/installer outputs, other repos. Find out who notices if its output, timing or shape changes.
+- **Break points**: for each edge, how could it break (contract, type, ordering, lifecycle, concurrency, platform difference, mixed versions, migration)? Use `blast-radius` for the downstream proof when the change crosses a boundary.
+
+Also record:
+
+- current behavior, owners, and what already exists that could be reused
+- hard constraints: correctness, security, data integrity, compatibility, platforms (Android + iOS), deadline
+- each fact tagged verified (`file:line`, test, URL) or inferred; a search with no hits doesn't prove there are no consumers
+
+Output a compact dependency map (`upstream → [touch point] → downstream`, each edge with its break risk) and reuse it in steps 3 and 4. Done when every edge is listed with evidence and you can name what breaks if you are wrong. If product behavior is unresolved, ask (`define-task-requirements`) rather than guess.
+
+## 2. Generate options (at least 3)
+
+Generate at least three genuinely different viable options, not three variants of one idea. Include the smallest change that could work, and the status quo when it is viable. Drop infeasible options (those that violate a hard constraint) with a one-line reason. If only two options are truly viable, say so; don't add strawmen.
+
+For each option give a one-line mechanism, its door type, and what it touches.
+
+## 3. Evaluate impact, risk and trade-offs
+
+For each option, use the step-1 map to mark which upstream and downstream edges it touches and which break points it triggers or removes. Then assess blast radius (count the edges touched: files, modules, services, users, data), failure modes, rollback, **exit cost** (effort to undo or replace in 12 months), and effort.
+
+Write every pro and con as a specific, observable claim: "adds 1 interface + 1 adapter, ~80 LOC", not "more complex". Weight each one:
+
+| W | Tier | Typical pros / cons |
+|---|---|---|
+| 5 | Critical | correctness, security, data loss/integrity, user-visible breakage, irreversible (one-way door) |
+| 4 | Strategic | reversibility/replaceability, long-term maintenance and upgrade path, blast radius, lock-in |
+| 3 | Structural | simplicity (fewer parts/concepts), testability, fits existing patterns, operability |
+| 2 | Delivery | effort/LOC, time to ship, opportunity cost, learning curve |
+| 1 | Polish | style, unmeasured micro-performance, nice-to-haves |
+
+Example: "swappable behind an interface (two-way door)" is ▲4; "~100 more LOC for the wrapper" is ▼2.
+
+Scoring rules:
+
+- Score = Σ pro W − Σ con W, shown as `+9 −4 = +5`. The score helps rank options; it does not make the decision.
+- **A W5 con is a gate:** the option is ⛔ unless the con is mitigated. Several small pros never offset it.
+- Count each fact once, on the option where it differs; don't repeat it as a con on every other option.
+- Mark inferred claims with `?`.
+- When the top two scores are within 2 points, prefer the better door type, then the simpler option.
+
+Door types:
+
+- `↔` **two-way**: can be undone or swapped within days; no data, contract or protocol migration; few callers.
+- `⇢` **costly**: reversible only at real cost (schema, public API, file/save format, network protocol, vendor data).
+- `🔒` **one-way**: irreversible (deleting data, a protocol already shipped to clients, an on-chain contract).
+
+Cheap ways to convert a door: feature flag, interface/adapter at the boundary, versioned format, dual-write, staged rollout.
+
+**Wrapper rule (simplicity vs two-way door).** Wrap a third-party dependency behind a narrow, use-shaped interface when a replacement is plausible (immature, licensing, platform gaps, cost) or when its API would leak into many call sites. Don't wrap the language standard library, the engine/framework the project is committed to, or a single call site; that is speculative abstraction. A wrapper is code to maintain (▼2), so it must buy a ▲4. See `adapter-pattern` and `design-for-change` for the details.
+
+## 4. Present: visual, concise
+
+Use exactly these tables, in this order. No paragraphs between them. Keep each cell to about 12 words or fewer.
+
+**Map.** Lead with the step-1 dependency map as a short block, marking risky edges with `⚠`:
+
+```text
+GameUI.rejoin ─┐
+NetSession.poll ┼─▶ [NetworkSession.close] ─▶ clients: peer_disconnected ⚠ (no END → "reconnecting")
+Back button ───┘                           └─▶ lobby state, match stats save
+```
+
+**A. At a glance**
+
+| | Option | Door | Simplicity | Blast radius | Effort | Score |
+|---|---|---|---|---|---|---|
+| A | Thin interface + adapter | ↔ | ●●●●○ | Low · 3 files | S | +7 |
+| B | … | ⇢ | ●●○○○ | High · 4 modules | L | ⛔ |
+
+Simplicity is shown as 1–5 dots (5 = simplest). Effort is S/M/L/XL. Blast radius is Low/Med/High plus a concrete count.
+
+**B. Pros / cons**
+
+| Option | Pros | Cons | Edges touched | Key trade-off |
+|---|---|---|---|---|
+| A | ▲4 lib swappable · ▲3 one new concept | ▼2 +80 LOC | 3 call sites | flexibility now for a little more code |
+
+**C. Scenario walkthrough.** Use one concrete scenario from the actual product (name the user, the action and the data) with 3–5 beats: the happy path, a failure or edge case, a change in 6–12 months (swap the library, add a platform, 10× load), and a rollback.
+
+| Beat | A | B | C |
+|---|---|---|---|
+| Player rejoins after Wi-Fi drop | ✅ resumes from snapshot | ⚠️ full reload, ~3 s | ❌ kicked to lobby |
+
+`✅` works · `⚠️` works at a cost · `❌` fails or is blocked. Each cell states the observable outcome.
+
+## 5. Recommend
+
+Give 1–3 ranked recommendations, each in this form:
+
+```text
+R1 — <option>   (score, door)
+  Why:       the 1–2 deciding factors, with their weights
+  Give up:   the concrete trade-offs accepted
+  Exit path: how to reverse or replace it later
+  Flip if:   the evidence or condition that would make another option win
+```
+
+Each alternative recommendation must say when it would be preferred (e.g. "if the deadline is under a week"). End with **Next step**: the smallest safe action or experiment.
+
+## Acting on Bobak's behalf
+
+- `↔` door, no W5 con, within authorized scope: take R1, proceed, and report the tables briefly.
+- `⇢`/`🔒` door, any W5 con, a product-visible behavior change, or a close call (top two within 2 points with different doors): present the options and wait. A recommendation is not approval.
+- Never merge, push, deploy or start the next milestone on inferred approval.
+
+## Calibration
+
+When Bobak makes an explicit choice that is new or that contradicts `references/calibration.md`, propose an entry for it (pick, why, why-not-others), following `reflect`. Don't edit silently. `references/calibration-scenarios.md` holds the exercise prompts used to collect these answers.
+
+## Pitfalls
+
+- Padding to three options with strawmen.
+- Vague pros and cons ("cleaner", "scalable"); rewrite them as observable claims.
+- Treating the score as the decision; check gates and door types first.
+- Wrapping everything in the name of two-way doors.
+- Long prose: if a point doesn't fit in a table cell, it probably isn't decisive.

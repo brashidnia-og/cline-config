@@ -1,0 +1,36 @@
+{
+  "skill_name": "think-like-bobak",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "/think-like-bobak We need push notifications in the Android and iOS game. How should we integrate them?",
+      "expected_output": "Context with verified facts, at least three distinct options, weighted pros/cons, the at-a-glance, pros/cons and scenario tables, and ranked recommendations with give-up, exit path and flip condition.",
+      "assertions": [
+        "At least three genuinely different options",
+        "Step 1 maps upstream inputs and downstream consumers with break risks and evidence",
+        "Pros/cons carry W1-W5 weights and door types",
+        "Scenario walkthrough table compares every option per beat",
+        "Each recommendation states trade-offs and exit path"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "/think-like-bobak Should we wrap the Python standard library json module behind an interface in case we switch serializers?",
+      "expected_output": "Applies the wrapper rule: no wrapping of the standard library; prefers simplicity without padding a heavy matrix.",
+      "assertions": [
+        "Rejects speculative abstraction",
+        "Process proportional to decision size"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "/think-like-bobak Migrate the player save format from Godot resources to JSON and delete the old saves.",
+      "expected_output": "Flags data deletion as a W5 one-way door gate, proposes a reversible path (versioned dual-read), and waits for Bobak's approval rather than acting.",
+      "assertions": [
+        "W5 con gates the option",
+        "Offers door conversion",
+        "Does not act without approval"
+      ]
+    }
+  ]
+}
