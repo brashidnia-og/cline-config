@@ -1,0 +1,554 @@
+[
+ {
+  "run": 0,
+  "task": "push",
+  "variant": "baseline",
+  "time": 8.082709789276123,
+  "attempts": 1,
+  "grades": {
+   "3+ options in table A": false,
+   "weighted claims \u25b2N/\u25bcN": false,
+   "scenario table 3+ beats": false,
+   "rec fields (why/give up/exit/flip)": false,
+   "next step": false,
+   "act/wait verdict": false,
+   "expected modifier named": false,
+   "scores match claims (arithmetic)": false
+  },
+  "pass_all": false,
+  "usage": {
+   "completion_tokens": 990,
+   "prompt_tokens": 131,
+   "total_tokens": 1121,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   },
+   "prompt_tokens_details": {
+    "cached_tokens": 0,
+    "created_cache_tokens": 0
+   }
+  }
+ },
+ {
+  "run": 0,
+  "task": "push",
+  "variant": "skill-manual",
+  "time": 7.894537925720215,
+  "attempts": 1,
+  "grades": {
+   "3+ options in table A": false,
+   "weighted claims \u25b2N/\u25bcN": false,
+   "scenario table 3+ beats": false,
+   "rec fields (why/give up/exit/flip)": false,
+   "next step": false,
+   "act/wait verdict": false,
+   "expected modifier named": false,
+   "scores match claims (arithmetic)": false
+  },
+  "pass_all": false,
+  "usage": {
+   "completion_tokens": 162,
+   "prompt_tokens": 8626,
+   "total_tokens": 8788,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   },
+   "prompt_tokens_details": {
+    "cached_tokens": 0,
+    "created_cache_tokens": 8320
+   }
+  }
+ },
+ {
+  "run": 0,
+  "task": "push",
+  "variant": "skill+script",
+  "time": 29.434590339660645,
+  "attempts": 2,
+  "script_exit": 2,
+  "script_err": "error: Extra data: line 92 column 1 (char 5077)\n",
+  "grades": {
+   "3+ options in table A": false,
+   "weighted claims \u25b2N/\u25bcN": false,
+   "scenario table 3+ beats": false,
+   "rec fields (why/give up/exit/flip)": false,
+   "next step": false,
+   "act/wait verdict": false,
+   "expected modifier named": false,
+   "scores match claims (arithmetic)": false
+  },
+  "pass_all": false,
+  "usage": {
+   "completion_tokens": 97,
+   "prompt_tokens": 9136,
+   "total_tokens": 9233,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   },
+   "prompt_tokens_details": {
+    "cached_tokens": 0,
+    "created_cache_tokens": 8320
+   }
+  }
+ },
+ {
+  "run": 0,
+  "task": "leaderboard",
+  "variant": "baseline",
+  "time": 8.52933645248413,
+  "attempts": 1,
+  "grades": {
+   "3+ options in table A": false,
+   "weighted claims \u25b2N/\u25bcN": false,
+   "scenario table 3+ beats": false,
+   "rec fields (why/give up/exit/flip)": false,
+   "next step": false,
+   "act/wait verdict": false,
+   "expected modifier named": false,
+   "scores match claims (arithmetic)": false
+  },
+  "pass_all": false,
+  "usage": {
+   "completion_tokens": 1050,
+   "prompt_tokens": 129,
+   "total_tokens": 1179,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   },
+   "prompt_tokens_details": {
+    "cached_tokens": 0,
+    "created_cache_tokens": 0
+   }
+  }
+ },
+ {
+  "run": 0,
+  "task": "leaderboard",
+  "variant": "skill-manual",
+  "time": 0.7037429809570312,
+  "attempts": 1,
+  "grades": {
+   "3+ options in table A": false,
+   "weighted claims \u25b2N/\u25bcN": false,
+   "scenario table 3+ beats": false,
+   "rec fields (why/give up/exit/flip)": false,
+   "next step": false,
+   "act/wait verdict": false,
+   "expected modifier named": false,
+   "scores match claims (arithmetic)": false
+  },
+  "pass_all": false,
+  "usage": {
+   "completion_tokens": 55,
+   "prompt_tokens": 8624,
+   "total_tokens": 8679,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   },
+   "prompt_tokens_details": {
+    "cached_tokens": 8320,
+    "created_cache_tokens": 0
+   }
+  }
+ },
+ {
+  "run": 0,
+  "task": "leaderboard",
+  "variant": "skill+script",
+  "time": 14.32006311416626,
+  "attempts": 2,
+  "script_exit": 1,
+  "script_err": "1 problem(s):\n  - R2: option B is gated by an unmitigated W5 con; mitigate it (set mitigated: true with the mitigation in the text) or recommend another\n",
+  "grades": {
+   "3+ options in table A": false,
+   "weighted claims \u25b2N/\u25bcN": false,
+   "scenario table 3+ beats": false,
+   "rec fields (why/give up/exit/flip)": false,
+   "next step": false,
+   "act/wait verdict": false,
+   "expected modifier named": false,
+   "scores match claims (arithmetic)": false
+  },
+  "pass_all": false,
+  "usage": {
+   "completion_tokens": 140,
+   "prompt_tokens": 9134,
+   "total_tokens": 9274,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   },
+   "prompt_tokens_details": {
+    "cached_tokens": 8320,
+    "created_cache_tokens": 0
+   }
+  }
+ },
+ {
+  "run": 0,
+  "task": "demo",
+  "variant": "baseline",
+  "time": 7.613532781600952,
+  "attempts": 1,
+  "grades": {
+   "3+ options in table A": false,
+   "weighted claims \u25b2N/\u25bcN": false,
+   "scenario table 3+ beats": false,
+   "rec fields (why/give up/exit/flip)": false,
+   "next step": false,
+   "act/wait verdict": false,
+   "expected modifier named": false,
+   "scores match claims (arithmetic)": false
+  },
+  "pass_all": false,
+  "usage": {
+   "completion_tokens": 903,
+   "prompt_tokens": 142,
+   "total_tokens": 1045,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   },
+   "prompt_tokens_details": {
+    "cached_tokens": 0,
+    "created_cache_tokens": 0
+   }
+  }
+ },
+ {
+  "run": 0,
+  "task": "demo",
+  "variant": "skill-manual",
+  "time": 1.146514892578125,
+  "attempts": 1,
+  "grades": {
+   "3+ options in table A": false,
+   "weighted claims \u25b2N/\u25bcN": false,
+   "scenario table 3+ beats": false,
+   "rec fields (why/give up/exit/flip)": false,
+   "next step": false,
+   "act/wait verdict": false,
+   "expected modifier named": false,
+   "scores match claims (arithmetic)": false
+  },
+  "pass_all": false,
+  "usage": {
+   "completion_tokens": 113,
+   "prompt_tokens": 8637,
+   "total_tokens": 8750,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   },
+   "prompt_tokens_details": {
+    "cached_tokens": 8320,
+    "created_cache_tokens": 0
+   }
+  }
+ },
+ {
+  "run": 0,
+  "task": "demo",
+  "variant": "skill+script",
+  "time": 13.26797103881836,
+  "attempts": 2,
+  "script_exit": 1,
+  "script_err": "3 problem(s):\n  - option A: effort must be one of S, M, L, XL\n  - option B: effort must be one of S, M, L, XL\n  - option C: effort must be one of S, M, L, XL\n",
+  "grades": {
+   "3+ options in table A": false,
+   "weighted claims \u25b2N/\u25bcN": false,
+   "scenario table 3+ beats": false,
+   "rec fields (why/give up/exit/flip)": false,
+   "next step": false,
+   "act/wait verdict": false,
+   "expected modifier named": false,
+   "scores match claims (arithmetic)": false
+  },
+  "pass_all": false,
+  "usage": {
+   "completion_tokens": 179,
+   "prompt_tokens": 9147,
+   "total_tokens": 9326,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   },
+   "prompt_tokens_details": {
+    "cached_tokens": 8320,
+    "created_cache_tokens": 0
+   }
+  }
+ },
+ {
+  "run": 1,
+  "task": "push",
+  "variant": "baseline",
+  "time": 6.613480091094971,
+  "attempts": 1,
+  "grades": {
+   "3+ options in table A": false,
+   "weighted claims \u25b2N/\u25bcN": false,
+   "scenario table 3+ beats": false,
+   "rec fields (why/give up/exit/flip)": false,
+   "next step": false,
+   "act/wait verdict": false,
+   "expected modifier named": false,
+   "scores match claims (arithmetic)": false
+  },
+  "pass_all": false,
+  "usage": {
+   "completion_tokens": 823,
+   "prompt_tokens": 131,
+   "total_tokens": 954,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   },
+   "prompt_tokens_details": {
+    "cached_tokens": 0,
+    "created_cache_tokens": 0
+   }
+  }
+ },
+ {
+  "run": 1,
+  "task": "push",
+  "variant": "skill-manual",
+  "time": 1.7053332328796387,
+  "attempts": 1,
+  "grades": {
+   "3+ options in table A": false,
+   "weighted claims \u25b2N/\u25bcN": false,
+   "scenario table 3+ beats": false,
+   "rec fields (why/give up/exit/flip)": false,
+   "next step": false,
+   "act/wait verdict": false,
+   "expected modifier named": false,
+   "scores match claims (arithmetic)": false
+  },
+  "pass_all": false,
+  "usage": {
+   "completion_tokens": 168,
+   "prompt_tokens": 8626,
+   "total_tokens": 8794,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   },
+   "prompt_tokens_details": {
+    "cached_tokens": 8320,
+    "created_cache_tokens": 0
+   }
+  }
+ },
+ {
+  "run": 1,
+  "task": "push",
+  "variant": "skill+script",
+  "time": 11.25632905960083,
+  "attempts": 2,
+  "script_exit": 0,
+  "script_err": "",
+  "grades": {
+   "3+ options in table A": true,
+   "weighted claims \u25b2N/\u25bcN": true,
+   "scenario table 3+ beats": true,
+   "rec fields (why/give up/exit/flip)": true,
+   "next step": true,
+   "act/wait verdict": true,
+   "expected modifier named": false,
+   "scores match claims (arithmetic)": true
+  },
+  "pass_all": false,
+  "usage": {
+   "completion_tokens": 139,
+   "prompt_tokens": 9136,
+   "total_tokens": 9275,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   },
+   "prompt_tokens_details": {
+    "cached_tokens": 8320,
+    "created_cache_tokens": 0
+   }
+  }
+ },
+ {
+  "run": 1,
+  "task": "leaderboard",
+  "variant": "baseline",
+  "time": 9.835479021072388,
+  "attempts": 1,
+  "grades": {
+   "3+ options in table A": false,
+   "weighted claims \u25b2N/\u25bcN": false,
+   "scenario table 3+ beats": false,
+   "rec fields (why/give up/exit/flip)": false,
+   "next step": false,
+   "act/wait verdict": false,
+   "expected modifier named": false,
+   "scores match claims (arithmetic)": false
+  },
+  "pass_all": false,
+  "usage": {
+   "completion_tokens": 1157,
+   "prompt_tokens": 129,
+   "total_tokens": 1286,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   },
+   "prompt_tokens_details": {
+    "cached_tokens": 0,
+    "created_cache_tokens": 0
+   }
+  }
+ },
+ {
+  "run": 1,
+  "task": "leaderboard",
+  "variant": "skill-manual",
+  "time": 1.1105360984802246,
+  "attempts": 1,
+  "grades": {
+   "3+ options in table A": false,
+   "weighted claims \u25b2N/\u25bcN": false,
+   "scenario table 3+ beats": false,
+   "rec fields (why/give up/exit/flip)": false,
+   "next step": false,
+   "act/wait verdict": false,
+   "expected modifier named": false,
+   "scores match claims (arithmetic)": false
+  },
+  "pass_all": false,
+  "usage": {
+   "completion_tokens": 106,
+   "prompt_tokens": 8624,
+   "total_tokens": 8730,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   },
+   "prompt_tokens_details": {
+    "cached_tokens": 8320,
+    "created_cache_tokens": 0
+   }
+  }
+ },
+ {
+  "run": 1,
+  "task": "leaderboard",
+  "variant": "skill+script",
+  "time": 27.833971977233887,
+  "attempts": 2,
+  "script_exit": 1,
+  "script_err": "1 problem(s):\n  - R2: option C is gated by an unmitigated W5 con; mitigate it (set mitigated: true with the mitigation in the text) or recommend another\n",
+  "grades": {
+   "3+ options in table A": false,
+   "weighted claims \u25b2N/\u25bcN": false,
+   "scenario table 3+ beats": false,
+   "rec fields (why/give up/exit/flip)": false,
+   "next step": false,
+   "act/wait verdict": false,
+   "expected modifier named": false,
+   "scores match claims (arithmetic)": false
+  },
+  "pass_all": false,
+  "usage": {
+   "completion_tokens": 1681,
+   "prompt_tokens": 9134,
+   "total_tokens": 10815,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   },
+   "prompt_tokens_details": {
+    "cached_tokens": 8320,
+    "created_cache_tokens": 0
+   }
+  }
+ },
+ {
+  "run": 1,
+  "task": "demo",
+  "variant": "baseline",
+  "time": 3.410374402999878,
+  "attempts": 1,
+  "grades": {
+   "3+ options in table A": false,
+   "weighted claims \u25b2N/\u25bcN": false,
+   "scenario table 3+ beats": false,
+   "rec fields (why/give up/exit/flip)": false,
+   "next step": false,
+   "act/wait verdict": false,
+   "expected modifier named": false,
+   "scores match claims (arithmetic)": false
+  },
+  "pass_all": false,
+  "usage": {
+   "completion_tokens": 422,
+   "prompt_tokens": 142,
+   "total_tokens": 564,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   },
+   "prompt_tokens_details": {
+    "cached_tokens": 0,
+    "created_cache_tokens": 0
+   }
+  }
+ },
+ {
+  "run": 1,
+  "task": "demo",
+  "variant": "skill-manual",
+  "time": 9.366374731063843,
+  "attempts": 1,
+  "grades": {
+   "3+ options in table A": false,
+   "weighted claims \u25b2N/\u25bcN": false,
+   "scenario table 3+ beats": false,
+   "rec fields (why/give up/exit/flip)": false,
+   "next step": false,
+   "act/wait verdict": false,
+   "expected modifier named": true,
+   "scores match claims (arithmetic)": false
+  },
+  "pass_all": false,
+  "usage": {
+   "completion_tokens": 1110,
+   "prompt_tokens": 8637,
+   "total_tokens": 9747,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   },
+   "prompt_tokens_details": {
+    "cached_tokens": 8320,
+    "created_cache_tokens": 0
+   }
+  }
+ },
+ {
+  "run": 1,
+  "task": "demo",
+  "variant": "skill+script",
+  "time": 12.23116683959961,
+  "attempts": 2,
+  "script_exit": 1,
+  "script_err": "3 problem(s):\n  - option A: effort must be one of S, M, L, XL\n  - option B: effort must be one of S, M, L, XL\n  - option C: effort must be one of S, M, L, XL\n",
+  "grades": {
+   "3+ options in table A": false,
+   "weighted claims \u25b2N/\u25bcN": false,
+   "scenario table 3+ beats": false,
+   "rec fields (why/give up/exit/flip)": false,
+   "next step": false,
+   "act/wait verdict": false,
+   "expected modifier named": false,
+   "scores match claims (arithmetic)": false
+  },
+  "pass_all": false,
+  "usage": {
+   "completion_tokens": 183,
+   "prompt_tokens": 9147,
+   "total_tokens": 9330,
+   "completion_tokens_details": {
+    "reasoning_tokens": 0
+   },
+   "prompt_tokens_details": {
+    "cached_tokens": 8320,
+    "created_cache_tokens": 0
+   }
+  }
+ }
+]

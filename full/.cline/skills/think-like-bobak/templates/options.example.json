@@ -25,7 +25,7 @@
       "door": "two-way",
       "simplicity": 4,
       "blast_radius": "Low · 1 interface, 1 class",
-      "effort": "S",
+      "effort": "S · ~1 day",
       "edges_touched": "25 call sites → 1 interface",
       "tradeoff": "~60 LOC now for a one-file provider switch",
       "claims": [

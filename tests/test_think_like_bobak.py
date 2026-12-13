@@ -152,6 +152,12 @@ class DecideTests(unittest.TestCase):
             errors = self.mod.validate(data)
             self.assertTrue(any(needle in e for e in errors), f"{needle!r} not in {errors}")
 
+    def test_effort_accepts_size_with_duration(self):
+        data = decision([option("A", effort="M · 4-5 days"), option("B", effort="XL"), option("C")])
+        self.assertEqual([], self.mod.validate(data))
+        data["options"][0]["effort"] = "4-5 days"
+        self.assertTrue(any("effort must start with" in e for e in self.mod.validate(data)))
+
     def test_fewer_than_three_needs_reason(self):
         data = decision([option("A"), option("B")], fewer_than_three_reason="only two are viable")
         self.assertEqual([], self.mod.validate(data))

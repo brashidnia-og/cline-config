@@ -19,7 +19,7 @@ Back button ───┘                           └─▶ lobby state, match 
 
 Modifiers: small-data (SQLite dep ▼3→▼4)
 
-Simplicity is 1–5 dots (5 = simplest). Effort is S/M/L/XL. Blast radius is Low/Med/High plus a concrete count. Doors: `↔` two-way · `⇢` costly · `🔒` one-way.
+Simplicity is 1–5 dots (5 = simplest). Effort is S/M/L/XL, optionally with a duration (`M · 4-5 days`). Blast radius is Low/Med/High plus a concrete count. Doors: `↔` two-way · `⇢` costly · `🔒` one-way.
 
 **B. Pros / cons**
 

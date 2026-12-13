@@ -3,7 +3,7 @@ requirements_schema_version: 1
 kind: feature
 id: FEATURE-THINK-LIKE-BOBAK
 requirements_status: READY
-delivery_status: "IN PROGRESS"
+delivery_status: "READY FOR REVIEW"
 parent_product: none
 ---
 
@@ -83,6 +83,11 @@ parent_product: none
 4. Optional: `agent-skill-evaluation` baseline vs skill on the local small model; report measured results only.
 
 **Acceptance:** suite and dry-runs pass; installed copy diff-clean apart from the Hermes header; PR opened, not merged.
+
+**Status:** done.
+- Evals 8–12 added (12 total); Cursor allowlist + test counts (46 full / 36 lite Cursor skills); README section.
+- **Targeted install** of only `think-like-bobak` into all six tool destinations, reusing `multitool.sync_skills`' transformation without its stale-skill pass. A full profile install from this branch would have reverted other efforts' in-progress Hermes installs (build-from-requirements, define-* skills from the main checkout's uncommitted work). Installed copies differ from the source only by the tool adaptation header; `hermes skills list` shows the skill enabled. Rerun the normal installer after merge.
+- Small-model eval (`qwen3.8-27b-nvidia`, n = 6 per variant): all checks pass for 0/6 baseline, 0/6 skill-manual (scores wrong in every run), 5/6 skill+script (arithmetic 6/6). See [`EVAL.md`](../build-runs/FEATURE-THINK-LIKE-BOBAK/EVAL.md). Eval-driven fixes: effort accepts `size · duration`; a clearer gated-recommendation error.
 
 ## Risks
 

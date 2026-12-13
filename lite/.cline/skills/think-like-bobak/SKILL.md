@@ -64,7 +64,7 @@ Generate at least three genuinely different viable options, not three variants o
 
 Options may combine parts of others (e.g. the existing server plus a managed database) when no single option fits.
 
-For each option give a one-line mechanism, its door type, what it touches, and an effort estimate against the deadline. For a bug fix, state its coverage explicitly: **known instances only** or **every future path**.
+For each option give a one-line mechanism, its door type, what it touches, and an effort estimate against the deadline (size plus duration, e.g. `M · 4-5 days`). For a bug fix, state its coverage explicitly: **known instances only** or **every future path**.
 
 ## 3. Evaluate impact, risk and trade-offs
 

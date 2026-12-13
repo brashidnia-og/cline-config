@@ -18,7 +18,6 @@ import sys
 
 DOORS = {"two-way": "↔", "costly": "⇢", "one-way": "🔒"}
 DOOR_RANK = {"two-way": 0, "costly": 1, "one-way": 2}
-EFFORTS = ("S", "M", "L", "XL")
 OUTCOMES = {"ok": "✅", "cost": "⚠️", "fail": "❌"}
 
 # Claim tag -> default weight. Mirrored in references/weights.md (a test enforces parity).
@@ -131,8 +130,8 @@ def validate(data):
             errors.append(f"option {oid}: door must be one of {', '.join(DOORS)}")
         if o.get("simplicity") not in (1, 2, 3, 4, 5):
             errors.append(f"option {oid}: simplicity must be an integer 1-5")
-        if o.get("effort") not in EFFORTS:
-            errors.append(f"option {oid}: effort must be one of {', '.join(EFFORTS)}")
+        if not re.match(r"^(S|M|L|XL)\b", str(o.get("effort", ""))):
+            errors.append(f"option {oid}: effort must start with S, M, L or XL (optionally '· <duration>', e.g. 'M · 4-5 days')")
         claims = o.get("claims") or []
         if not claims:
             errors.append(f"option {oid}: at least one pro or con claim is required")
@@ -276,8 +275,9 @@ def semantic_errors(data, results):
     errors = []
     for n, rec in enumerate(data.get("recommendations") or [], 1):
         if results[rec["option"]]["gated"]:
-            errors.append(f"R{n}: option {rec['option']} is gated by an unmitigated W5 con; "
-                          "mitigate it (set mitigated: true with the mitigation in the text) or recommend another")
+            errors.append(f"R{n}: option {rec['option']} is gated by an unmitigated W5 con; remove this "
+                          "recommendation, recommend another option, or (only if a real mitigation exists) set "
+                          "mitigated: true on that con and describe the mitigation in its text")
     if "user-facing-timing" in data.get("modifiers", []) and not re.search(
             r"\b(research|spike|measure)", data.get("next_step", ""), re.I):
         errors.append("next_step: user-facing timing is unresearched; the next step must research, measure or spike it")
