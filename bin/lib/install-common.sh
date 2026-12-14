@@ -215,6 +215,14 @@ Options:
   --skip-claude       Skip Claude Code rules, skills, agents, and MCP
   --skip-hermes       Skip Hermes skills, role guide, and MCP
   --hermes-profile ID Install Hermes skills/MCP into an existing profile
+  --with-git-task-tracker
+                       Install the optional git-task-tracker skill into the
+                       Cline, Cursor, OpenCode, Codex, Claude Code, and
+                       Hermes skill directories (global and project scopes).
+                       Without this flag an installer-owned copy is removed
+                       instead; an unmanaged same-name skill is never
+                       overwritten or removed. Re-run with the flag to
+                       install or refresh it. See optional/git-task-tracker/.
   --force             Deprecated; rule installs always preserve content outside our block
 
 Global destinations (auto-detected):
@@ -239,7 +247,7 @@ Global destinations (auto-detected):
                     the server URL with the LLM_URL environment variable)
   Hermes model config: ~/.hermes/config.yaml  (per-model context limits for the
                     endpoint in model.base_url, refreshed best-effort from
-                    ${LLM_URL}; the stale global model.context_length is
+                    \${LLM_URL}; the stale global model.context_length is
                     removed in favour of them)
 
 MCP: merges mcp/cline_mcp_settings.template.json into Cline, Codex,
@@ -253,7 +261,7 @@ Use --all-models sparingly: each binding is a visible selectable agent.
 Aliases apply only to OpenCode, not Hermes.
 
 Model configs (both refreshed best-effort from the local LLM server,
-${LLM_URL}; a failure there only prints a warning):
+\${LLM_URL}; a failure there only prints a warning):
   ./bin/install-opencode-config.sh     merges the live model list into
     opencode.jsonc (other settings preserved); per-model context limits are
     discovered from the server (its /models fields, or - for routers such as
@@ -320,10 +328,16 @@ refresh_hermes_model_config_best_effort() {
 }
 
 # Replace DEST with a full copy of SRC tree contents.
+# Optional trailing arguments are top-level basenames to preserve in DEST: the
+# bulk cleanup skips them (everything else is removed). Used to shield the
+# optional git-task-tracker skill - and the project skills/ dir during a
+# .cline ancestor sync - from being pruned on reinstall or profile switch.
 sync_tree() {
   local src="$1"
   local dest="$2"
   local dry_run="$3"
+  shift 3
+  local -a preserve=("$@")
 
   [[ -d "$src" ]] || die "source missing: $src"
 
@@ -333,8 +347,19 @@ sync_tree() {
   fi
 
   mkdir -p "$dest"
-  # Drop existing entries so switching full <-> lite leaves no stale files.
-  find "$dest" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+  # Drop existing entries so switching full <-> lite leaves no stale files,
+  # except any basenames the caller asked to preserve.
+  if [[ "${#preserve[@]}" -gt 0 ]]; then
+    local -a find_excludes=()
+    local p
+    for p in "${preserve[@]}"; do
+      find_excludes+=('!' -name "$p")
+    done
+    find "$dest" -mindepth 1 -maxdepth 1 \
+      "${find_excludes[@]}" -exec rm -rf {} +
+  else
+    find "$dest" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+  fi
   cp -a "${src}/." "$dest/"
 }
 
@@ -343,6 +368,26 @@ sync_profile_rules() {
   local -a args=()
   [[ "$dry_run" != "1" ]] || args+=(--dry-run)
   python3 "${REPO_ROOT}/bin/lib/rule_files.py" "$tool" "$profile" "$destination" ${args[@]+"${args[@]}"}
+}
+
+# Reconcile the optional git-task-tracker skill through optional_skill.py.
+# Usage: reconcile_optional_skill ENABLED DEST TOOL [helper-args...]
+#   ENABLED      1 = install/refresh the skill; 0 = remove an installer-owned copy.
+#   DEST         Parent skill directory to install into / remove from.
+#   TOOL         Target tool id (only "opencode" triggers the helper's project
+#                global-namesake logic).
+#   helper-args  Forwarded to optional_skill.py, e.g. --dry-run and
+#                --global-destination DIR (repeatable).
+# The helper owns ownership/conflict detection and never modifies a global
+# destination passed via --global-destination; this wrapper only maps the 0/1
+# flag to --enabled and forwards the remaining arguments.
+reconcile_optional_skill() {
+  local enabled="$1"; shift
+  local -a helper_args=("$@")
+  if [[ "$enabled" == "1" ]]; then
+    helper_args+=(--enabled)
+  fi
+  python3 "${REPO_ROOT}/bin/lib/optional_skill.py" "${helper_args[@]}"
 }
 
 install_profile() {
@@ -355,6 +400,7 @@ install_profile() {
   local skip_opencode=0
   local hermes_profile=""
   local skip_codex=0 skip_claude=0 skip_hermes=0
+  local with_git_task_tracker=0
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -382,6 +428,7 @@ install_profile() {
       --skip-codex) skip_codex=1; shift ;;
       --skip-claude) skip_claude=1; shift ;;
       --skip-hermes) skip_hermes=1; shift ;;
+      --with-git-task-tracker) with_git_task_tracker=1; shift ;;
       --hermes-profile)
         [[ $# -ge 2 ]] || die "--hermes-profile requires an ID"
         hermes_profile="$2"
@@ -396,6 +443,12 @@ install_profile() {
         ;;
     esac
   done
+
+  # Extra arguments for the optional-skill reconciliation below: forward
+  # --dry-run to the helper when previewing (Cline/Cursor scopes; the OpenCode
+  # helpers build their own argument list).
+  local -a tracker_dry_arg=()
+  [[ "$dry_run" == "1" ]] && tracker_dry_arg+=(--dry-run)
 
   local profile_root="${REPO_ROOT}/${profile}"
   local rules_src="${profile_root}/.clinerules"
@@ -420,6 +473,7 @@ install_profile() {
   [[ "$skip_claude" == "1" ]] && multitool_args+=(--skip-claude)
   [[ "$skip_hermes" == "1" ]] && multitool_args+=(--skip-hermes)
   [[ -n "$hermes_profile" ]] && multitool_args+=(--hermes-profile "$hermes_profile")
+  [[ "$with_git_task_tracker" == "1" ]] && multitool_args+=(--with-git-task-tracker)
   local multitool_script="${REPO_ROOT}/bin/lib/multitool.py"
 
   if [[ -n "$project_dir" ]]; then
@@ -431,24 +485,33 @@ install_profile() {
     if [[ "$dry_run" == "1" ]]; then
       info "  [dry-run] sync ${profile_root}/.cline/ -> ${project_dir}/.cline/"
       info "  [dry-run] note: MCP settings are global; run ./bin/install-mcp.sh separately"
-    fi
-    if [[ "$dry_run" != "1" ]]; then
+    else
       mkdir -p "${project_dir}/.cline"
-      sync_tree "${profile_root}/.cline" "${project_dir}/.cline" 0
+      # Sync the .cline ancestor directory without pruning the skills/
+      # subdirectory; the skills sync below owns it and shields
+      # git-task-tracker from the bulk cleanup.
+      sync_tree "${profile_root}/.cline" "${project_dir}/.cline" 0 skills
+      # Sync the Cline project skills, preserving git-task-tracker.
+      sync_tree "${profile_root}/.cline/skills" "${project_dir}/.cline/skills" 0 git-task-tracker
     fi
+    # Reconcile the optional git-task-tracker skill in the Cline project
+    # skills directory (dry-run reports the disposition without writing).
+    reconcile_optional_skill "$with_git_task_tracker" "${project_dir}/.cline/skills" cline ${tracker_dry_arg[@]+"${tracker_dry_arg[@]}"}
     if [[ "$skip_opencode" -eq 0 ]]; then
       # Codex (or Hermes without Codex) renders the shared file via multitool.py.
       local opencode_writes_rules=0
       if [[ "$skip_codex" == "1" && "$skip_hermes" == "1" ]]; then
         opencode_writes_rules=1
       fi
-      install_opencode_project "$profile_root" "$project_dir" "$dry_run" "$opencode_writes_rules"
+      install_opencode_project "$profile_root" "$project_dir" "$dry_run" "$opencode_writes_rules" "$with_git_task_tracker"
       refresh_opencode_config_best_effort "$dry_run"
     else
       info "Skipping OpenCode install (--skip-opencode)."
     fi
     install_cursor_agents "$profile" "${project_dir}/.cursor/agents" "$dry_run"
     install_game_skills_project "$profile" "$project_dir" "$dry_run"
+    # Reconcile the optional git-task-tracker skill in the Cursor project skills.
+    reconcile_optional_skill "$with_git_task_tracker" "${project_dir}/.cursor/skills" cursor ${tracker_dry_arg[@]+"${tracker_dry_arg[@]}"}
     python3 "$multitool_script" install "${multitool_args[@]}" --project "$project_dir"
     if [[ "$skip_mcp" -eq 0 ]]; then
       python3 "$multitool_script" mcp "${multitool_args[@]}" --project "$project_dir"
@@ -486,10 +549,13 @@ install_profile() {
   info "  Cursor agents: ${cursor_agents_dest}"
 
   sync_profile_rules cline "$profile" "$rules_dest" "$dry_run"
-  sync_tree "$skills_src" "$skills_dest" "$dry_run"
+  sync_tree "$skills_src" "$skills_dest" "$dry_run" git-task-tracker
+  # Reconcile the optional git-task-tracker skill in the Cline global skills
+  # directory (dry-run reports the disposition without writing).
+  reconcile_optional_skill "$with_git_task_tracker" "$skills_dest" cline ${tracker_dry_arg[@]+"${tracker_dry_arg[@]}"}
 
   if [[ "$skip_opencode" -eq 0 ]]; then
-    install_opencode_global "$profile_root" "$dry_run"
+    install_opencode_global "$profile_root" "$dry_run" "$with_git_task_tracker"
     refresh_opencode_config_best_effort "$dry_run"
   else
     info "Skipping OpenCode install (--skip-opencode)."
@@ -497,6 +563,8 @@ install_profile() {
 
   install_cursor_agents "$profile" "$cursor_agents_dest" "$dry_run"
   install_game_skills_global "$profile" "$dry_run" "$hermes_profile"
+  # Reconcile the optional git-task-tracker skill in the Cursor global skills.
+  reconcile_optional_skill "$with_git_task_tracker" "${HOME}/.cursor/skills" cursor ${tracker_dry_arg[@]+"${tracker_dry_arg[@]}"}
   python3 "$multitool_script" install "${multitool_args[@]}"
 
   if [[ "$skip_mcp" -eq 0 ]]; then

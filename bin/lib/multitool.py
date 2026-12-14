@@ -13,6 +13,7 @@ import tempfile
 import time
 import tomllib
 
+from optional_skill import NAME as TRACKER_NAME, sync_tracker
 from rule_files import sync_rule_block
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -59,6 +60,10 @@ def sync_skills(source, destination, dry, tool):
     names = {p.name for p in source.iterdir() if (p / "SKILL.md").is_file()}
     if destination.exists():
         for existing in destination.iterdir():
+            # The optional-skill helper owns git-task-tracker; never treat it
+            # as a stale profile skill.
+            if existing.name == TRACKER_NAME:
+                continue
             if existing.is_dir() and (existing / SKILL_MARKER).is_file() and existing.name not in names:
                 note(("[dry-run] remove stale " if dry else "removed stale ") + str(existing))
                 if not dry:
@@ -249,6 +254,9 @@ def remove_legacy_game_skills(parent, dry):
     if not parent.is_dir():
         return
     for target in parent.iterdir():
+        # git-task-tracker belongs to the optional-skill helper, not this cleanup.
+        if target.name == TRACKER_NAME:
+            continue
         if target.is_dir() and (target / SKILL_MARKER).is_file():
             note(("[dry-run] remove legacy managed " if dry else "removed legacy managed ") + str(target))
             if not dry:
@@ -263,15 +271,19 @@ def install(args):
     project = Path(args.project).resolve() if args.project else None
     if not args.skip_codex:
         base = project or home / ".codex"
+        skills_parent = (project / ".agents" / "skills") if project else home / ".agents" / "skills"
         sync_rules(args.profile, base, "Codex", args.dry_run)
-        sync_skills(src, (project / ".agents" / "skills") if project else home / ".agents" / "skills", args.dry_run, "Codex")
+        sync_skills(src, skills_parent, args.dry_run, "Codex")
         sync_agents(args.profile, base / ".codex" / "agents" if project else base / "agents", "codex", args.dry_run)
         remove_legacy_game_skills((project / ".codex" / "skills") if project else home / ".codex" / "skills", args.dry_run)
+        sync_tracker(skills_parent, args.with_git_task_tracker, args.dry_run, "codex")
     if not args.skip_claude:
         base = project or home / ".claude"
+        skills_parent = base / ".claude" / "skills" if project else base / "skills"
         sync_rules(args.profile, base, "Claude Code", args.dry_run)
-        sync_skills(src, base / ".claude" / "skills" if project else base / "skills", args.dry_run, "Claude Code")
+        sync_skills(src, skills_parent, args.dry_run, "Claude Code")
         sync_agents(args.profile, base / ".claude" / "agents" if project else base / "agents", "claude", args.dry_run)
+        sync_tracker(skills_parent, args.with_git_task_tracker, args.dry_run, "claude")
     if not args.skip_hermes:
         hroot = home / ".hermes"
         if args.hermes_profile:
@@ -284,10 +296,12 @@ def install(args):
                 sync_rules(args.profile, project, "Hermes", args.dry_run)
             else:
                 note("Hermes reads the project AGENTS.md generated for Codex")
-        sync_skills(src, hroot / "skills" / "cline-config", args.dry_run, "Hermes")
+        skills_parent = hroot / "skills" / "cline-config"
+        sync_skills(src, skills_parent, args.dry_run, "Hermes")
         hermes_core_skill(args.profile, hroot, args.dry_run)
         hermes_role_skill(args.profile, hroot, args.dry_run)
         remove_legacy_game_skills(hroot / "skills" / "game-development", args.dry_run)
+        sync_tracker(skills_parent, args.with_git_task_tracker, args.dry_run, "hermes")
 
 
 def server_entries():
@@ -630,6 +644,9 @@ def main():
     parser.add_argument("--skip-codex", action="store_true")
     parser.add_argument("--skip-claude", action="store_true")
     parser.add_argument("--skip-hermes", action="store_true")
+    # Opt-in for the optional git-task-tracker skill (optional_skill.py owns
+    # the target; without the flag an installer-owned copy is removed).
+    parser.add_argument("--with-git-task-tracker", action="store_true")
     # model-config only; mirrors LLM_URL_DEFAULT in lib/install-common.sh.
     parser.add_argument("--url", default=os.environ.get("LLM_URL", "http://localhost:8000/v1"))
     parser.add_argument("--timeout", type=float, default=10.0)
