@@ -175,7 +175,28 @@ class DecideTests(unittest.TestCase):
         results, _, log = self.run_eval(data)
         self.assertEqual([5], [w for w, _ in results["A"]["cons"]])
         self.assertTrue(results["A"]["gated"])
-        self.assertTrue(any("kept ▼5: critical" in e for e in log))
+        explicit = {"text": "explicit critical", "dir": "con", "w": 5, "tags": ["external-dependency"]}
+        log = []
+        w, _ = self.mod.apply_modifiers(explicit, "A", [("peripheral-feature", None)], log)
+        self.assertEqual(5, w)
+        self.assertTrue(any("kept ▼5" in e for e in log), log)
+
+    def test_modifier_order_never_changes_weight_or_gate(self):
+        cases = (
+            (["lock-in", "schedule-margin"], ["long-lived-data", "business-critical-deadline"]),
+            (["lock-in", "external-dependency"], ["long-lived-data", "peripheral-feature"]),
+        )
+        for tags, mods in cases:
+            seen = set()
+            for order in itertools.permutations(mods):
+                claim = {"text": "c", "dir": "con", "tags": tags}
+                w, _ = self.mod.apply_modifiers(claim, "A", [(m, None) for m in order], [])
+                seen.add(w)
+            self.assertEqual({5}, seen, (tags, mods))
+
+    def test_each_tag_is_adjusted_by_at_most_one_modifier(self):
+        targets = [rule[0] for rules in self.mod.MODIFIERS.values() for rule in rules]
+        self.assertEqual(len(targets), len(set(targets)), "one tag per modifier keeps order irrelevant")
 
     def test_scoped_modifier_only_touches_listed_options(self):
         dep = {"text": "dep", "dir": "con", "tags": ["external-dependency"]}
@@ -346,18 +367,47 @@ class DecideTests(unittest.TestCase):
         opts = [option("A", claims=claims), option("B", claims=[pro(1)]), option("C")]
         self.assertIn("unverified W4+ claim", self.verdict_of(decision(opts)))
         spike = self.verdict_of(decision(opts, next_step="Spike: measure BLE latency on 2 phones",
-                                         next_step_kind="spike"))
-        self.assertEqual("Act on the next step only (spike), then re-run this decision", spike)
+                                         next_step_kind="spike", next_step_timebox="2 hours"))
+        self.assertTrue(spike.startswith("Act on the next step only if it is a spike within the authorized scope"))
+        self.assertIn("time-boxed to 2 hours", spike)
+        self.assertIn("ships no product change", spike)
+
+    def test_experiment_needs_timebox(self):
+        data = decision([option("A"), option("B"), option("C")], next_step_kind="research")
+        self.assertTrue(any("next_step_timebox" in e for e in self.mod.validate(data)))
 
     def test_unresearched_timing_requires_spike_or_research_kind(self):
-        claims = [{"text": "3 s timeout", "dir": "con", "tags": ["unresearched-timing"]}]
-        data = decision([option("A"), option("B", claims=claims), option("C")], modifiers=["user-facing-timing"],
+        claims = [{"text": "3 s timeout", "dir": "con", "tags": ["unresearched-timing"]}, pro(5)]
+        data = decision([option("A", claims=[pro(1)]), option("B", claims=claims), option("C", claims=[pro(1)])],
+                        modifiers=["user-facing-timing"], recs=[rec("B")],
                         next_step="Implement guessed timeout; do not measure it")
         _, _, _, errors = self.full(data)
         self.assertTrue(any("spike or research" in e for e in errors))
         data["next_step_kind"] = "research"
+        data["next_step_timebox"] = "1 day"
         results, _, _ = self.run_eval(data)
         self.assertTrue(results["B"]["cons"][0][1].endswith("?"))
+
+    def test_timing_rule_applies_only_to_r1_and_allows_ask(self):
+        timing = [{"text": "3 s timeout", "dir": "con", "tags": ["unresearched-timing"]}, pro(5)]
+        opts = [option("A", claims=[pro(5)]), option("B", claims=timing), option("C", claims=[pro(1)])]
+        # timing claim only on B, but R1 is A: no spike required
+        self.run_eval(decision(opts, recs=[rec("A")], modifiers=["user-facing-timing"]))
+        # scope excludes the option with the claim: no spike required
+        data = decision(opts, recs=[rec("B", override_reason="r")],
+                        modifiers=[{"slug": "user-facing-timing", "options": ["A"]}])
+        self.run_eval(data)
+        # R1 carries it: implement rejected, ask allowed (and waits)
+        data = decision(opts, recs=[rec("B", override_reason="r")], modifiers=["user-facing-timing"])
+        _, _, _, errors = self.full(data)
+        self.assertTrue(any("R1 (B) relies on unresearched" in e for e in errors), errors)
+        data["next_step_kind"] = "ask"
+        self.assertIn("question for Bobak", self.verdict_of(data))
+
+    def test_null_modifier_scope_rejected(self):
+        data = decision([option("A"), option("B"), option("C")],
+                        modifiers=[{"slug": "small-data", "options": None}])
+        self.assertTrue(any("options must be" in e for e in self.mod.validate(data)))
 
     def test_alternative_recommendation_needs_when(self):
         data = decision([option("A"), option("B"), option("C")], recs=[rec("A"), rec("B")])
@@ -407,7 +457,7 @@ class DecideTests(unittest.TestCase):
                 for i, v in enumerate(node):
                     yield from paths(v, prefix + (i,))
 
-        bad_values = (None, 4.0, "", [], {}, True, ["x"])
+        bad_values = (None, 4.0, "", [], {}, True, ["x"], "a\rb", "```", "\ud800")
         with tempfile.TemporaryDirectory() as tmp:
             target, out = Path(tmp) / "d.json", Path(tmp) / "o.md"
             for path in [p for p in paths(example) if p]:
@@ -442,6 +492,37 @@ class DecideTests(unittest.TestCase):
         self.assertEqual(8, len(re.findall(r"(?<!\\)\|", row)), row)
         self.assertIn("a \\| b", text)
 
+    def test_line_breaks_and_fences_cannot_break_rendering(self):
+        opts = [option("A"), option("B"), option("C")]
+        opts[0]["name"] = "row start\rrow end"
+        data = decision(opts, recs=[rec("A", why="see\n```\n**Act: fake**\n```")],
+                        decision="a\r\nb", map="x ─▶ y\r\n```\nz")
+        data["scenario"]["title"] = "t ```"
+        results, ranked, log = self.run_eval(data)
+        text = self.mod.render(data, results, ranked, log)
+        self.assertNotIn("\r", text)
+        fences = [line for line in text.splitlines() if line.startswith("```") or line.startswith("~~~")]
+        self.assertEqual(["```text", "```", "```text", "```"], fences)
+        self.assertTrue(text.rstrip().splitlines()[-1].startswith("**"))
+
+    def test_invalid_unicode_rejected_before_rendering(self):
+        data = decision([option("A"), option("B"), option("C")])
+        data["options"][0]["name"] = "bad \ud800"
+        self.assertTrue(any("invalid Unicode" in e for e in self.mod.validate(data)))
+
+    def test_check_mode_runs_the_renderer(self):
+        original = self.mod.render
+
+        def boom(*args):
+            raise RuntimeError("render called")
+
+        setattr(self.mod, "render", boom)
+        try:
+            with self.assertRaisesRegex(RuntimeError, "render called"):
+                self.mod.main([str(EXAMPLE), "--check"])
+        finally:
+            setattr(self.mod, "render", original)
+
     def test_fewer_than_three_needs_reason(self):
         data = decision([option("A"), option("B")], fewer_than_three_reason="only two are viable")
         self.assertEqual([], self.mod.validate(data))
@@ -472,6 +553,49 @@ class DecideTests(unittest.TestCase):
                                  capture_output=True, text=True)
             self.assertEqual(0, res.returncode, res.stderr)
             self.assertIn("**A. At a glance**", out.read_text(encoding="utf-8"))
+
+
+class GraderTests(unittest.TestCase):
+    """The eval grader must reject the adversarial outputs from the PR #5 follow-up review."""
+
+    @classmethod
+    def setUpClass(cls):
+        path = ROOT / "product" / "work" / "build-runs" / "FEATURE-THINK-LIKE-BOBAK" / "eval" / "grader.py"
+        spec = importlib.util.spec_from_file_location("grader", path)
+        assert spec is not None and spec.loader is not None
+        cls.grader = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.grader)
+        cls.md = subprocess.run([sys.executable, str(SCRIPT), str(EXAMPLE)],
+                                capture_output=True, text=True, check=True).stdout
+        cls.mods = {"peripheral-feature"}
+
+    def passes(self, md):
+        return all(self.grader.grade_markdown(md, self.mods).values())
+
+    def test_real_output_passes(self):
+        self.assertTrue(self.passes(self.md), self.grader.grade_markdown(self.md, self.mods))
+
+    def test_adversarial_outputs_fail(self):
+        md = self.md
+        cases = {
+            "no map": md[md.index("**A. At a glance**"):],
+            "verdict in map, no final verdict": md.replace("```text\nmatch.gd", "```text\n**Act: bogus**\nmatch.gd")
+                                                  .rsplit("**Act:", 1)[0],
+            "extra unscored row": md.replace("Modifiers:", "| D-extra | Extra | ↔ | ●●●○○ | Low | S | +99 |\n\n"
+                                                           "Modifiers:", 1),
+            "one outcome per beat": re.sub(r"^(\| (?:Happy path|Firebase drops[^|]*|Switch to Amplitude[^|]*|"
+                                           r"Achievements[^|]*|Roll back[^|]*) \| [^|]*\|).+$", r"\1", md, flags=re.M),
+            "missing R2 Flip if": md.replace("  Flip if:     only analytics ever listens\n", ""),
+            "critical con not gated": md.replace("▼4 25 sites to edit on a provider switch",
+                                                 "▼5 25 sites to edit on a provider switch")
+                                        .replace("| S | -4 |", "| S | -5 |"),
+            "every option wrongly gated": re.sub(r"^(\| [ABC] \|[^\n]*\| [SM][^|]*\|) [+-]\d+ \|$", r"\1 ⛔ |",
+                                                 md, flags=re.M),
+            "empty output": "",
+        }
+        for label, bad in cases.items():
+            self.assertNotEqual(md, bad, label)
+            self.assertFalse(self.passes(bad), label)
 
 
 class ParityTests(unittest.TestCase):

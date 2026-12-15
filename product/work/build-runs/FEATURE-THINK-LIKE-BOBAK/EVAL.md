@@ -4,7 +4,17 @@
 
 ## What is measured, and what isn't
 
-This evaluation measures **structure and rule-following**: whether the output has the required tables and fields, whether table A's scores equal Σ▲ − Σ▼ for every option, whether every unmitigated ▼5 con is gated, and whether table A follows the ranking rule. The grader reads named sections (table A, table B, the Beat table, the Recommendations block, the `Modifiers:` line and the final verdict line), not stray symbols anywhere in the text.
+This evaluation measures **structure and rule-following**. The grader ([`eval/grader.py`](eval/grader.py)) requires:
+
+- the map and the named sections in order, and exactly one verdict line, which must be the last line
+- the same options in tables A, B and C, and no stray table rows
+- 3–5 beats with an outcome for every option
+- every recommendation complete (R2+ with `When:`)
+- table A scores equal to Σ▲ − Σ▼ for every option
+- ⛔ exactly where an unmitigated ▼5 con is (checked both ways)
+- table A in ranking-rule order
+
+Its regression tests (`GraderTests` in `tests/test_think_like_bobak.py`) include the adversarial outputs from the PR #5 follow-up review, which the earlier grader passed.
 
 It does **not** measure decision quality: whether the pick matches what Bobak would choose. The disagreement loop in SKILL.md is the intended source of that signal.
 
@@ -18,13 +28,17 @@ For skill+script, the arithmetic, gate and ranking checks re-derive the rules fr
 
 Every prompt states the facts; no codebase or tools are available.
 
-## Results (run 4, current script and grader)
+## Results (run 4, re-graded with the current grader)
+
+`python3 eval/regrade.py run4` re-grades the archived outputs without calling the model. The headline counts are unchanged from the original grading.
 
 | Variant | All checks pass | Structure | Arithmetic, every option | ▼5 gated | Ranking rule | Verdict line | Median time |
 |---|---|---|---|---|---|---|---|
 | baseline | **0/6** | 0/6 (prose plan, no tables) | 0/6 | n/a (no ▼5 rendered) | 0/6 | 0/6 | 7 s |
-| skill-manual | **0/6** | 6/6 | **0/6** | 6/6 | 4/6 | 0/6 | 11 s |
-| skill+script | **5/6** | 5/6 | 5/6 | 6/6 | 5/6 | 5/6 | 22 s |
+| skill-manual | **0/6** | sections 6/6; complete tables 5/6; complete recommendations 2/6 | **0/6** | 6/6 | 2/6 | 0/6 | 11 s |
+| skill+script | **5/6** | 5/6 | 5/6 | 5/6 | 5/6 | 5/6 | 22 s |
+
+The skill+script failure is the run whose JSON the script refused, so there is no output; it now fails every check, including the gate check.
 
 - skill+script: 5/6 passed validation within 3 attempts, using 10 model calls in total. The failure (`push`, run 1) kept recommending B over the top-ranked C without an `override_reason`, so the script refused to render it. That is the override rule working as intended; the model never gave a reason.
 - skill-manual: the tables look right, but in every run at least one option's score doesn't match its claims. The hand-written verdict also never matched the required verdict line.
@@ -39,7 +53,11 @@ Every prompt states the facts; no codebase or tools are available.
 | 3 | v2 / strict | 4/6 (14 calls) | After the review fixes: stricter schema (`map`, `next_step_kind`, typed fields). The model wrote `"warn"` for an outcome, and couldn't tell which con was gating an option (a `lock-in` con raised to ▼5 by `long-lived-data`), so it kept mitigating the wrong one. |
 | 4 | v2 + clearer errors / strict | **5/6 (10 calls)** | Outcome synonyms are normalized and bad values are echoed; the gate error names the blocking con and says when a modifier raised it. |
 
-Results: `eval/results-run{1..4}.json`.
+Results: `eval/results-run{1..4}.json`. After the follow-up review, the script rejects more inputs (a time-box is required for experiments; text is flattened), but the 5 accepted run-4 inputs in `eval/run4/*.json` still render byte-identically, and `push-1` is still rejected, for the same reason as before. No new model run was needed.
+
+## Mutation check
+
+`python3 mutation_check.py` (in this folder) injects 24 single-line bugs into `decide.py`, covering every finding from both reviews. The unit tests must fail for each one; currently 24/24 are caught. Re-run it after changing the script or the tests.
 
 ## Changes made because of the evaluation
 

@@ -104,7 +104,7 @@ Scoring rules:
 | `time-available` | Time available | `deferral` cons → ▼2 | C5, C7 |
 | `infrequent-workload` | Infrequent workload | `always-on-cost` cons → ▼3 | C8 |
 | `bug-class` | Bug class with several paths | `known-instances-only` cons → ▼4 | C3 |
-| `user-facing-timing` | User-facing timing (timeouts, retries) | `unresearched-timing` → `?`, and Next step = research or spike | C3 |
+| `user-facing-timing` | User-facing timing (timeouts, retries) | `unresearched-timing` → `?`; if R1 has such a claim, Next step = research, spike or ask | C3 |
 
 Door types:
 
@@ -120,7 +120,7 @@ Cheap ways to convert a door: feature flag, interface/adapter at the boundary, v
 
 Output, in order: **Map** (the step-1 dependency map, risky edges marked `⚠`), **A. At a glance** (ranked; door, simplicity dots, blast radius, effort, score), the **Modifiers** line, **B. Pros / cons** (▲W/▼W claims, edges touched, key trade-off), and **C. Scenario walkthrough**. For C, use one concrete product scenario with 3–5 beats (happy path, failure/edge case, a change in 6–12 months, rollback), with `✅`/`⚠️`/`❌` plus the observable outcome per option. No paragraphs between blocks; keep cells to about 12 words or fewer.
 
-**Use the script.** Draft the step-5 recommendations first, then write the whole decision as JSON shaped like `templates/options.example.json`: map, options, claims (tags or weights), modifiers, scenario, recommendations, `product_visible` (true/false), `next_step` and `next_step_kind` (`implement`, `spike`, `research` or `ask`). Run `python3 scripts/decide.py <file>` from this skill's directory. It applies the modifiers, scoring, W5 gate, tie-break, ranking and verdict, renders every block, and exits 1 with a list of problems. Fix them and rerun until it passes. Without Python, follow `templates/output.md` by hand.
+**Use the script.** Draft the step-5 recommendations first, then write the whole decision as JSON shaped like `templates/options.example.json`: map, options, claims (tags or weights), modifiers, scenario, recommendations, `product_visible` (true/false), `next_step` and `next_step_kind` (`implement`, `spike`, `research` or `ask`). A spike or research step also needs `next_step_timebox` (e.g. `"2 hours"`), and it must ship no product change; anything that changes product code is `implement`. Run `python3 scripts/decide.py <file>` from this skill's directory. It applies the modifiers, scoring, W5 gate, tie-break, ranking and verdict, renders every block, and exits 1 with a list of problems. Fix them and rerun until it passes. Without Python, follow `templates/output.md` by hand.
 
 ## 5. Recommend
 
@@ -151,7 +151,7 @@ Keep each step's result in the project's scratch area (`.ai/think-like-bobak/<de
 The script's last line is the verdict; follow it.
 
 - **Act**: `↔` door, no W5 con, not product-visible, R1 is the top-ranked option, no close call with different doors, and no unverified W4+ premise. Proceed within the scope Bobak already authorized, and report the tables briefly.
-- **Act on the next step only**: a spike or research is next. Run it, then re-run the decision.
+- **Act on the next step only**: a spike or research is next. First confirm it really is a time-boxed experiment inside the scope Bobak authorized and that it ships no product change; if not, wait. Run it, then re-run the decision.
 - **Wait for Bobak**: anything else, including product impact not classified, an R1 override, or no viable option. Present the options. A recommendation, even this skill's own, is not approval.
 - Never merge, push, deploy or start the next milestone on inferred approval.
 

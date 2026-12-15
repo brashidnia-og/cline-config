@@ -53,6 +53,6 @@ R2 — <option>   (score, door)
   ...
 ```
 
-**Next step (implement | spike | research | ask):** the smallest safe action or experiment (a spike when a premise is unverified).
+**Next step (implement | spike | research | ask; spike and research add a time-box):** the smallest safe action or experiment (a spike when a premise is unverified).
 
-**Verdict:** `Act` only with a `↔` door, no W5 con, not product-visible, R1 = top-ranked, no mixed-door close call and no unverified W4+ premise. `Act on the next step only` for a spike or research. Otherwise `Wait for Bobak`, with the reasons.
+**Verdict:** `Act` only with a `↔` door, no W5 con, not product-visible, R1 = top-ranked, no mixed-door close call and no unverified W4+ premise. `Act on the next step only` for a time-boxed spike or research within the authorized scope that ships no product change. Otherwise `Wait for Bobak`, with the reasons.

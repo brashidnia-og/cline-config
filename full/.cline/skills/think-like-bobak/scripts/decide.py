@@ -25,6 +25,7 @@ OUTCOMES = {"ok": "✅", "cost": "⚠️", "fail": "❌"}
 OUTCOME_ALIASES = {"warn": "cost", "warning": "cost", "partial": "cost", "⚠️": "cost", "⚠": "cost",
                    "pass": "ok", "good": "ok", "✅": "ok", "bad": "fail", "broken": "fail", "❌": "fail"}
 NEXT_STEP_KINDS = ("implement", "spike", "research", "ask")
+EXPERIMENTS = ("spike", "research")
 CLOSE_CALL = 2  # points: options within this of the top score form the tie-break cohort
 
 # Claim tag -> default weight. Mirrored in references/weights.md (a test enforces parity).
@@ -90,9 +91,14 @@ def clamp(w):
     return max(1, min(5, w))
 
 
+def inline(value):
+    """Flatten model-written text to one line, so it can never start a code fence or table row."""
+    return re.sub(r"\r\n|\r|\n|\u2028|\u2029|\x85", " ", str(value)).strip()
+
+
 def cell(value):
     """Make text safe inside a Markdown table cell."""
-    return str(value).replace("\\", "\\\\").replace("|", "\\|").replace("\n", " ").strip()
+    return inline(value).replace("\\", "\\\\").replace("|", "\\|")
 
 
 def base_weight(claim):
@@ -128,29 +134,31 @@ def apply_modifiers(claim, option_id, modifiers, log):
     inferred = claim.get("inferred") is True
     if base is None:  # validate() rejects this; keep the function total
         return 1, inferred
-    w = base
+    # Each tag carries its own weight and each modifier adjusts only its tag, so the
+    # order of modifiers never matters; the claim takes the highest tag weight.
+    tags = [t for t in claim.get("tags") or [] if t in CLAIM_TAGS]
+    explicit = is_int(claim.get("w"))
+    parts = {t: (claim["w"] if explicit else CLAIM_TAGS[t]) for t in tags} or {None: base}
     arrow = "▲" if claim["dir"] == "pro" else "▼"
     for slug, scope in modifiers:
         if scope is not None and option_id not in scope:
             continue
         for tag, side, op, value in MODIFIERS[slug]:
-            if tag not in (claim.get("tags") or []) or (side != "any" and side != claim["dir"]):
+            if tag not in parts or (side != "any" and side != claim["dir"]):
                 continue
-            before = w
-            if op == "add":
-                w = clamp(w + value)
-            elif op == "set":
-                w = clamp(value)
-            elif op == "infer":
+            if op == "infer":
                 if not inferred:
                     inferred = True
                     log.append(f"{slug} ({claim['text']} marked ?)")
                 continue
-            if base == 5 and w < 5:
-                w = 5
-                log.append(f"{slug} ({claim['text']} kept {arrow}5: critical)")
-            elif w != before:
-                log.append(f"{slug} ({claim['text']} {arrow}{before}→{arrow}{w})")
+            before = parts[tag]
+            parts[tag] = clamp(before + value) if op == "add" else clamp(value)
+            if parts[tag] != before:
+                log.append(f"{slug} ({claim['text']} {arrow}{before}→{arrow}{parts[tag]})")
+    w = max(parts.values())
+    if base == 5 and w < 5:
+        w = 5
+        log.append(f"critical ({claim['text']} kept {arrow}5)")
     return w, inferred
 
 
@@ -170,6 +178,10 @@ def validate(data):
     """Structural validation. Anything that passes renders without exceptions."""
     if not isinstance(data, dict):
         return ["top-level JSON must be an object"]
+    try:
+        json.dumps(data, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError:
+        return ["text contains invalid Unicode (e.g. an unpaired surrogate such as \\ud800); remove it"]
     errors = []
     options = data.get("options")
     if not isinstance(options, list) or not options:
@@ -196,8 +208,8 @@ def validate(data):
     for m in mods:
         if isinstance(m, dict):
             slug, scope = m.get("slug"), m.get("options")
-            if scope is not None and (not isinstance(scope, list) or not scope
-                                      or any(not isinstance(s, str) or s not in ids for s in scope)):
+            if "options" in m and (not isinstance(scope, list) or not scope
+                                   or any(not isinstance(s, str) or s not in ids for s in scope)):
                 errors.append(f"modifiers: '{slug}' options must be a non-empty list of option ids")
         else:
             slug = m
@@ -302,6 +314,9 @@ def validate(data):
         errors.append("next_step: the smallest safe action or experiment is required")
     if data.get("next_step_kind") not in NEXT_STEP_KINDS:
         errors.append(f"next_step_kind: must be one of {', '.join(NEXT_STEP_KINDS)}")
+    if data.get("next_step_kind") in EXPERIMENTS and not nonblank(data.get("next_step_timebox")):
+        errors.append("next_step_timebox: a spike or research step needs a time limit (e.g. '2 hours'); "
+                      "if the step changes product code, it is not a spike: use 'implement'")
     return errors
 
 
@@ -328,9 +343,13 @@ def evaluate(data):
     """Return (results by option id, ranked ids, modifier log)."""
     modifiers = modifier_entries(data)
     log, results = [], {}
+    timing_scope = next((scope for slug, scope in modifiers if slug == "user-facing-timing"), False)
     for o in data["options"]:
-        pros, cons, gates, unverified = [], [], [], False
+        pros, cons, gates, unverified, timing = [], [], [], False, False
         for c in o["claims"]:
+            if (timing_scope is not False and "unresearched-timing" in (c.get("tags") or [])
+                    and (timing_scope is None or o["id"] in timing_scope)):
+                timing = True
             w, inferred = apply_modifiers(c, o["id"], modifiers, log)
             text = c["text"] + ("?" if inferred else "")
             if c["dir"] == "con" and w == 5 and is_mitigated(c):
@@ -345,7 +364,7 @@ def evaluate(data):
         plus, minus = sum(w for w, _ in pros), sum(w for w, _ in cons)
         results[o["id"]] = {"option": o, "pros": pros, "cons": cons, "plus": plus, "minus": minus,
                             "score": plus - minus, "gated": bool(gates), "gates": gates,
-                            "unverified": unverified}
+                            "unverified": unverified, "timing": timing}
     cohort, ranked = rank(results)
     for i in results:
         results[i]["cohort"] = i in cohort
@@ -374,12 +393,14 @@ def verdict(data, results, ranked):
     kind = data["next_step_kind"]
     if kind == "ask":
         reasons.append("next step is a question for Bobak")
-    if r1["unverified"] and kind not in ("spike", "research"):
+    if r1["unverified"] and kind not in EXPERIMENTS:
         reasons.append("R1 rests on an unverified W4+ claim")
     if reasons:
         return "Wait for Bobak: " + "; ".join(reasons)
-    if kind in ("spike", "research"):
-        return f"Act on the next step only ({kind}), then re-run this decision"
+    if kind in EXPERIMENTS:
+        return (f"Act on the next step only if it is a {kind} within the authorized scope, "
+                f"time-boxed to {inline(data['next_step_timebox'])}, that ships no product change; "
+                "then re-run this decision")
     return "Act: proceed with R1 within the authorized scope, and report"
 
 
@@ -397,14 +418,18 @@ def modifiers_line(data, log):
         changes = [e[len(slug) + 2:-1] for e in log if e.startswith(slug + " (")]
         label = slug + (f" [{', '.join(scope)}]" if scope else "")
         parts.append(f"{label}: " + ("; ".join(changes) if changes else "no matching claims"))
-    return "Modifiers: " + " · ".join(parts)
+    kept = [e[len("critical ("):-1] for e in log if e.startswith("critical (")]
+    if kept:
+        parts.append("critical: " + "; ".join(kept))
+    return "Modifiers: " + " · ".join(inline(p) for p in parts)
 
 
 def render(data, results, ranked, log):
     out = []
     if data.get("decision"):
-        out += [f"**Decision:** {data['decision']}", ""]
-    out += ["```text", data["map"].rstrip("\n").replace("```", "'''"), "```", ""]
+        out += [f"**Decision:** {inline(data['decision'])}", ""]
+    map_lines = re.split(r"\r\n|\r|\n", data["map"].strip("\r\n"))
+    out += ["```text"] + [line.replace("```", "'''").replace("~~~", "'''") for line in map_lines] + ["```", ""]
     out += ["**A. At a glance**", "",
             "| | Option | Door | Simplicity | Blast radius | Effort | Score |",
             "|---|---|---|---|---|---|---|"]
@@ -425,7 +450,7 @@ def render(data, results, ranked, log):
         f"{i} +{results[i]['plus']} −{results[i]['minus']} = {results[i]['score']:+d}"
         + (" ⛔" if results[i]["gated"] else "") for i in ranked), ""]
     sc = data["scenario"]
-    out += [f"**C. Scenario walkthrough:** {sc['title']}", "",
+    out += [f"**C. Scenario walkthrough:** {inline(sc['title'])}", "",
             "| Beat | " + " | ".join(cell(i) for i in ranked) + " |", "|---|" + "---|" * len(ranked)]
     for b in sc["beats"]:
         cells = [f"{OUTCOMES[b['outcomes'][i][0]]} {cell(b['outcomes'][i][1])}" for i in ranked]
@@ -440,14 +465,15 @@ def render(data, results, ranked, log):
         for n, rec in enumerate(recs, 1):
             r = results[rec["option"]]
             score = "⛔" if r["gated"] else f"{r['score']:+d}"
-            out.append(f"R{n} — {rec['option']}. {r['option']['name']}   ({score}, {r['option']['door']})")
+            out.append(f"R{n} — {rec['option']}. {inline(r['option']['name'])}   ({score}, {r['option']['door']})")
             for label, field in (("When", "when"), ("Override", "override_reason"), ("Why", "why"),
                                  ("Give up", "give_up"), ("Exit path", "exit_path"), ("Flip if", "flip_if"),
                                  ("Better when", "better_when"), ("Worse when", "worse_when")):
                 if rec.get(field):
-                    out.append(f"  {label + ':':<13}{rec[field]}")
+                    out.append(f"  {label + ':':<13}{inline(rec[field])}")
         out += ["```", ""]
-    out += [f"**Next step ({data['next_step_kind']}):** {data['next_step']}", "",
+    box = f", time-box {inline(data['next_step_timebox'])}" if data["next_step_kind"] in EXPERIMENTS else ""
+    out += [f"**Next step ({data['next_step_kind']}{box}):** {inline(data['next_step'])}", "",
             f"**{verdict(data, results, ranked)}**"]
     return "\n".join(out) + "\n"
 
@@ -467,9 +493,9 @@ def semantic_errors(data, results, ranked):
     if recs and viable and recs[0]["option"] != ranked[0] and not recs[0].get("override_reason"):
         errors.append(f"R1: option {recs[0]['option']} is not the top-ranked option ({ranked[0]}); recommend "
                       f"{ranked[0]} first, or add 'override_reason' explaining why the ranking is wrong here")
-    timing = any(slug == "user-facing-timing" for slug, _ in modifier_entries(data))
-    if timing and data.get("next_step_kind") not in ("spike", "research"):
-        errors.append("next_step_kind: user-facing timing is unresearched; the next step must be a spike or research")
+    if recs and results[recs[0]["option"]]["timing"] and data.get("next_step_kind") not in EXPERIMENTS + ("ask",):
+        errors.append(f"next_step_kind: R1 ({recs[0]['option']}) relies on unresearched user-facing timing; "
+                      "the next step must be a spike or research (or 'ask')")
     return errors
 
 

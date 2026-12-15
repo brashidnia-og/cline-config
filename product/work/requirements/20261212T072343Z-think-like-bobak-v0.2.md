@@ -99,6 +99,14 @@ parent_product: none
 - Tests: 49 skill tests, including a per-modifier effect table, input-order permutations, and a wrong-type sweep over every example field. A mutation run (15 mutants, including the reviewer's 2 that survived before) is all killed.
 - Eval re-run with a section-anchored grader that checks every option: skill+script 5/6 (10 calls), skill-manual 0/6, baseline 0/6. See `EVAL.md` for history.
 
+**Second review follow-up (gpt-6.2-sol, request-changes, 6 new findings; Bobak chose "fix all 6, then one more review"):**
+- Modifiers adjust only their own tag's weight and the claim takes the maximum, so modifier order can never change a weight or a gate.
+- A spike or research step needs `next_step_timebox`; the verdict says to act only if it is a time-boxed experiment within authorized scope that ships no product change.
+- The timing rule applies only when R1 has an unresearched-timing claim (and allows `ask`); `"options": null` is rejected.
+- Model text is flattened to one line (no CR/LF/U+2028), so it cannot break a table row or open/close a fence; map fences are neutralized; invalid Unicode is rejected in validation; a test proves `--check` runs the renderer.
+- Grader moved to `eval/grader.py` with regression tests for the reviewer's adversarial outputs; `eval/regrade.py` re-grades archived runs (run 4 unchanged: 0/6, 0/6, 5/6).
+- `mutation_check.py` committed: 24/24 mutants killed.
+
 ## Risks
 
 - **README conflict** with other uncommitted work → stage only this feature's hunks.
