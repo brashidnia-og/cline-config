@@ -47,6 +47,7 @@ CURSOR_SHARED_SKILL_CLEANUP_NAMES=(
   state-machine-design
   subagent-model-routing
   change-planning
+  think-like-bobak
 )
 CURSOR_CLEANUP_MARKER=".cline-config-managed"
 

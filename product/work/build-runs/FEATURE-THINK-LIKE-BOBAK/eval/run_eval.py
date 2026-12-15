@@ -43,29 +43,71 @@ def chat(system, user, max_tokens=7000):
     txt = re.sub(r"<think>.*?</think>", "", txt, flags=re.S).strip()
     return txt, time.time() - t, data.get("usage", {})
 
+DOOR_SYMBOL = {"↔": 0, "⇢": 1, "🔒": 2}
+
+
+def table_rows(md, header_re):
+    """Rows of the first Markdown table whose header matches header_re, as lists of cells."""
+    lines = md.splitlines()
+    for n, line in enumerate(lines):
+        if re.match(header_re, line):
+            rows = []
+            for row in lines[n + 2:]:
+                if not row.startswith("|"):
+                    break
+                rows.append([c.strip() for c in re.split(r"(?<!\\)\|", row.strip())[1:-1]])
+            return rows
+    return []
+
+
 def grade_markdown(md, mods):
+    """Section-anchored structural grader. Checks every option, not a sample."""
     g = {}
-    a_rows = re.findall(r"^\|\s*([A-F])\s*\|[^\n]*\|\s*([+−-]?\d+|⛔)\s*\|\s*$", md, re.M)
-    g["3+ options in table A"] = len({r[0] for r in a_rows}) >= 3
-    g["weighted claims ▲N/▼N"] = len(re.findall(r"[▲▼][1-5]", md)) >= 6
-    g["scenario table 3+ beats"] = bool(re.search(r"Scenario", md)) and len(re.findall(r"[✅⚠❌]", md)) >= 9
-    g["rec fields (why/give up/exit/flip)"] = all(re.search(k, md, re.I) for k in ("Why:", "Give up:", "Exit path:", "Flip if:"))
-    g["next step"] = bool(re.search(r"Next step", md, re.I))
-    g["act/wait verdict"] = bool(re.search(r"\b(Act|Wait for Bobak)\b", md))
-    g["expected modifier named"] = any(m in md for m in mods)
-    # arithmetic: recompute score per option from table B, compare to table A
-    ok, checked = True, 0
-    scores = {r[0]: r[1] for r in a_rows}
-    for m in re.finditer(r"^\|\s*([A-F])\s*\|([^|]*)\|([^|]*)\|", md, re.M):
-        oid, pros, cons = m.groups()
+    a = [r for r in table_rows(md, r"^\|\s*\|\s*Option\s*\|") if len(r) >= 7 and re.fullmatch(r"[A-F]", r[0])]
+    b = {r[0]: r for r in table_rows(md, r"^\|\s*Option\s*\|\s*Pros") if len(r) >= 3}
+    c = table_rows(md, r"^\|\s*Beat\s*\|")
+    g["3+ options in table A"] = len({r[0] for r in a}) >= 3
+    g["every A option has a B row"] = bool(a) and all(r[0] in b for r in a)
+    g["weighted claims ▲N/▼N"] = sum(len(re.findall(r"[▲▼][1-5]", " ".join(r[1:3]))) for r in b.values()) >= 6
+    g["scenario table 3+ beats"] = len(c) >= 3 and all(re.search(r"[✅⚠❌]", " ".join(r[1:])) for r in c)
+    rec_block = md.split("Recommendations", 1)[1] if "Recommendations" in md else ""
+    g["rec fields (why/give up/exit/flip)"] = all(k in rec_block for k in ("Why:", "Give up:", "Exit path:", "Flip if:"))
+    g["next step"] = bool(re.search(r"^\**Next step", md, re.M | re.I))
+    g["act/wait verdict line"] = bool(re.search(r"^\**(Act\b|Act on the next step|Wait for Bobak)", md, re.M))
+    mod_line = next((l for l in md.splitlines() if l.startswith("Modifiers:")), "")
+    g["expected modifier in Modifiers line"] = any(m in mod_line for m in mods)
+    # arithmetic on EVERY non-gated option; W5 gate; ranking rule, all from the rendered tables
+    ok, gate_ok, parsed = True, True, []
+    for r in a:
+        oid, score = r[0], r[6]
+        pros, cons = (b.get(oid) or ["", "", ""])[1:3]
         pw = [int(x) for x in re.findall(r"▲([1-5])", pros)]
         cw = [int(x) for x in re.findall(r"▼([1-5])", cons)]
-        if not (pw or cw) or oid not in scores or scores[oid] == "⛔":
+        critical = [s for s in re.split(r" · ", cons) if s.startswith("▼5") and "mitigated" not in s]
+        if critical and score != "⛔":
+            gate_ok = False
+        if score == "⛔":
+            parsed.append((oid, None, 0, 0))
             continue
-        checked += 1
-        if int(scores[oid].replace("−", "-")) != sum(pw) - sum(cw):
+        try:
+            value = int(score.replace("−", "-"))
+        except ValueError:
             ok = False
-    g["scores match claims (arithmetic)"] = ok and checked >= 2
+            continue
+        if value != sum(pw) - sum(cw):
+            ok = False
+        parsed.append((oid, value, DOOR_SYMBOL.get(r[2], 9), r[3].count("●")))
+    g["scores match claims (every option)"] = ok and len(parsed) == len(a) and bool(a)
+    g["unmitigated ▼5 gated"] = gate_ok
+    viable = [p for p in parsed if p[1] is not None]
+    if viable:
+        top = max(p[1] for p in viable)
+        cohort = sorted((p for p in viable if p[1] >= top - 2), key=lambda p: (p[2], -p[3], -p[1], p[0]))
+        rest = sorted((p for p in viable if p[1] < top - 2), key=lambda p: (-p[1], p[0]))
+        expected = [p[0] for p in cohort + rest]
+        g["table A order follows ranking rule"] = [p[0] for p in parsed if p[1] is not None] == expected
+    else:
+        g["table A order follows ranking rule"] = bool(a)
     return g
 
 def extract_json(txt):
@@ -109,15 +151,17 @@ for run in range(RUNS):
                     txt, dt, use = chat(SYS_SCRIPT, "/think-like-bobak " + task + USER_SUFFIX)
                     total, attempts = dt, 1
                     path = OUT / f"{tid}-{run}.json"
+                    raws = [txt]
                     code, md, err = run_script(extract_json(txt), path)
                     while code != 0 and attempts < 3:  # fix-and-rerun loop, as the skill instructs
                         prev = extract_json(txt)
                         txt, dt2, _ = chat(SYS_SCRIPT, "/think-like-bobak " + task + USER_SUFFIX +
                                            f"\n\nYour previous JSON:\n```json\n{prev}\n```\n"
                                            f"decide.py rejected it:\n{err}\nOutput the corrected JSON only.")
-                        total += dt2; attempts += 1
+                        total += dt2; attempts += 1; raws.append(txt)
                         code, md, err = run_script(extract_json(txt), path)
                     rec.update(time=total, attempts=attempts, script_exit=code, script_err=err[-600:])
+                    (OUT / f"{tid}-{run}.raw.txt").write_text("\n\n===== attempt =====\n\n".join(raws))
                     if code != 0:
                         md = ""
                 (OUT / f"{tid}-{variant}-{run}.md").write_text(md)

@@ -10,14 +10,14 @@ NetSession.poll ┼─▶ [NetworkSession.close] ─▶ clients: peer_disconnect
 Back button ───┘                           └─▶ lobby state, match stats save
 ```
 
-**A. At a glance**, ranked (gated options last):
+**A. At a glance**, ranked: options within 2 points of the top score are ordered by door, then simplicity; then the rest by score; gated options last.
 
 | | Option | Door | Simplicity | Blast radius | Effort | Score |
 |---|---|---|---|---|---|---|
 | A | Thin interface + adapter | ↔ | ●●●●○ | Low · 3 files | S | +7 |
 | B | … | ⇢ | ●●○○○ | High · 4 modules | L | ⛔ |
 
-Modifiers: small-data (SQLite dep ▼3→▼4)
+Modifiers: small-data: SQLite dep ▼3→▼4 · peripheral-feature [B]: no matching claims
 
 Simplicity is 1–5 dots (5 = simplest). Effort is S/M/L/XL, optionally with a duration (`M · 4-5 days`). Blast radius is Low/Med/High plus a concrete count. Doors: `↔` two-way · `⇢` costly · `🔒` one-way.
 
@@ -47,11 +47,12 @@ R1 — <option>   (score, door)
   Flip if:     the evidence or condition that would make another option win
   Better when: (less familiar pattern only)
   Worse when:  (less familiar pattern only)
+  Override:    (only if R1 is not the top-ranked option; then Wait)
 R2 — <option>   (score, door)
   When:        the condition under which this one is preferred
   ...
 ```
 
-**Next step:** the smallest safe action or experiment (a spike when a premise is unverified).
+**Next step (implement | spike | research | ask):** the smallest safe action or experiment (a spike when a premise is unverified).
 
-**Act / Wait for Bobak:** with the reason.
+**Verdict:** `Act` only with a `↔` door, no W5 con, not product-visible, R1 = top-ranked, no mixed-door close call and no unverified W4+ premise. `Act on the next step only` for a spike or research. Otherwise `Wait for Bobak`, with the reasons.

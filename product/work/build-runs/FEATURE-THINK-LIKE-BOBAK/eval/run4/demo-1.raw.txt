@@ -1,0 +1,89 @@
+```json
+{
+  "decision": "What to ship for the business-critical publisher demo in 5 days: full clean spectator refactor, reduced clean live-view, or a flagged hack?",
+  "map": "publisher demo (5 days, immovable) ─▶ [spectator mode] ─▶ player experience ⚠ (demo is the product moment)\n  upstream: 5-day deadline (business-critical, cannot move)\n  downstream: publisher perception of the product ⚠; future spectator codebase (refactor debt vs clean path)",
+  "modifiers": [
+    {"slug": "business-critical-deadline"}
+  ],
+  "product_visible": true,
+  "options": [
+    {
+      "id": "A",
+      "name": "Flagged hack (1-2 days) + 3 days testing",
+      "door": "two-way",
+      "simplicity": 5,
+      "blast_radius": "Low · 1 feature, behind a flag",
+      "effort": "S · 1-2 days",
+      "edges_touched": "spectator code + flag",
+      "tradeoff": "max testing margin now; temporary debt that must be deleted when the clean fix lands",
+      "claims": [
+        {"text": "leaves 3 days of testing buffer before the demo", "dir": "pro", "tags": ["schedule-margin"]},
+        {"text": "behind a flag, reversible within days", "dir": "pro", "tags": ["reversible"]},
+        {"text": "introduces temporary tech debt that compounds", "dir": "con", "tags": ["deferral"]},
+        {"text": "hack may look rough to the publisher if the flag is on", "dir": "con", "w": 3, "inferred": true}
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Reduced clean version (live view only, 4-5 days)",
+      "door": "two-way",
+      "simplicity": 4,
+      "blast_radius": "Med · spectator feature, clean subset",
+      "effort": "M · 4-5 days",
+      "edges_touched": "spectator feature (clean subset)",
+      "tradeoff": "clean, no debt, but razor-thin or zero testing margin against a 5-day immovable deadline",
+      "claims": [
+        {"text": "no tech debt; clean subset ships in the newest pattern", "dir": "pro", "tags": ["simpler"]},
+        {"text": "two-way door; reduced scope is a clean increment", "dir": "pro", "tags": ["reversible"]},
+        {"text": "4-5 of 5 days leaves little or no testing buffer", "dir": "con", "tags": ["schedule-margin"]},
+        {"text": "reduced scope may be perceived as less impressive", "dir": "con", "w": 3, "inferred": true}
+      ]
+    },
+    {
+      "id": "C",
+      "name": "Full clean spectator refactor (2 weeks)",
+      "door": "two-way",
+      "simplicity": 3,
+      "blast_radius": "High · full spectator feature",
+      "effort": "L · 2 weeks",
+      "edges_touched": "entire spectator feature",
+      "tradeoff": "the complete clean feature, but infeasible for a 5-day immovable deadline",
+      "claims": [
+        {"text": "complete clean feature, no debt, full scope", "dir": "pro", "tags": ["simpler"]},
+        {"text": "2 weeks exceeds the 5-day immovable deadline", "dir": "con", "tags": ["schedule-margin"]}
+      ]
+    }
+  ],
+  "scenario": {
+    "title": "Publisher sits down on day 5 to try spectator mode",
+    "beats": [
+      {"beat": "Happy path: publisher watches a live match", "outcomes": {"A": ["ok", "works, may look rough"], "B": ["ok", "clean live view"], "C": ["fail", "not ready in 5 days"]}},
+      {"beat": "Edge case: a spectator bug surfaces during the demo", "outcomes": {"A": ["ok", "3 days of testing caught it"], "B": ["warn", "little/no buffer to catch it"], "C": ["fail", "no time to test"]}},
+      {"beat": "Publisher asks for the full spectator feature", "outcomes": {"A": ["warn", "only live view, flag on"], "B": ["warn", "live view only, clean"], "C": ["ok", "full feature"]}},
+      {"beat": "12 months later: spectator codebase is extended", "outcomes": {"A": ["cost", "hack must be deleted first"], "B": ["ok", "clean base to extend"], "C": ["ok", "full clean base"]}},
+      {"beat": "Roll back the demo change", "outcomes": {"A": ["ok", "flip the flag off"], "B": ["cost", "revert the feature"], "C": ["fail", "no time to roll back"]}}
+    ]
+  },
+  "recommendations": [
+    {
+      "option": "A",
+      "why": "▲4 schedule-margin (3 days of testing) + ▲4 reversible (flag) vs ▼1 deferral; business-critical immovable deadline makes testing buffer decisive",
+      "give_up": "temporary tech debt; the hack must be deleted when the clean fix lands",
+      "exit_path": "build the reduced clean version (B) in parallel on a branch off main, then migrate to B and delete the hack + flag when it lands",
+      "flip_if": "the hack would visibly embarrass the product in the demo, or the reduced clean version (B) can be done in 3-4 days leaving real testing margin",
+      "better_when": "deadline is immovable and testing margin is the deciding factor",
+      "worse_when": "the reduced clean version fits with comfortable buffer, or the hack looks bad to the publisher"
+    },
+    {
+      "option": "B",
+      "when": "the reduced clean live-view can be completed in 3-4 days, leaving real testing margin",
+      "why": "▲4 simpler (no debt) + ▲4 reversible; ships the clean subset in the newest pattern",
+      "give_up": "full spectator scope deferred to a later phase",
+      "exit_path": "extend the clean live-view into the full feature in a separate phase",
+      "flip_if": "it actually needs the full 5 days, leaving no testing buffer"
+    }
+  ],
+  "next_step": "Ship the flagged hack now, and immediately start the reduced clean live-view (B) in parallel on a branch off main so the hack's debt is temporary by design",
+  "next_step_kind": "implement"
+}
+```

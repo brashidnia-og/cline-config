@@ -1,6 +1,6 @@
 # Common claims and their default weights
 
-A small model should **classify** each pro or con into one of these tags rather than invent a weight. `scripts/decide.py` uses the default when a claim has a tag but no explicit `w`. An explicit `w` overrides the default; say why in the claim text. Context modifiers (SKILL.md) adjust these weights afterward.
+A small model should **classify** each pro or con into one of these tags rather than invent a weight. `scripts/decide.py` uses the default when a claim has a tag but no explicit `w`. An explicit `w` overrides the default; say why in the claim text. A claim with several tags takes the highest default. Context modifiers (SKILL.md) adjust these weights afterward, but never lower a W5 claim.
 
 | Tag | W | Typical claim |
 |---|---|---|

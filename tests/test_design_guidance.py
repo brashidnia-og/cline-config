@@ -661,6 +661,7 @@ class ShellRendererTests(unittest.TestCase):
         (personal_other / "SKILL.md").write_text("personal other\n")
 
         result = self.run_installer("full", "--skip-mcp")
+        self.assertTrue((skills / "think-like-bobak" / SKILL_DIR_MARKER).is_file())
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertEqual("personal design-for-change\n",
                          (personal_design / "SKILL.md").read_text(),
@@ -686,6 +687,7 @@ class ShellRendererTests(unittest.TestCase):
         self.assertTrue(personal_other.exists(), "unrelated personal skill must survive cleanup")
         self.assertFalse((skills / "polymorphism-and-strategy").exists())
         self.assertFalse((skills / "subagent-model-routing").exists())
+        self.assertFalse((skills / "think-like-bobak").exists(), "managed think-like-bobak must be cleaned up")
         for name in PSTACK_SKILLS | {"architecture-review", "bugbot-review", "test-engineering"}:
             self.assertFalse((skills / name).exists(), name)
         self.assertTrue((skills / "cli-subagent-progress-logging").exists(),
@@ -720,6 +722,19 @@ class ShellRendererTests(unittest.TestCase):
         self.assertEqual(0, cleanup.returncode, cleanup.stdout + cleanup.stderr)
         self.assertEqual("personal state machine skill\n",
                          (destinations[0] / "state-machine-design" / "SKILL.md").read_text())
+
+    def test_personal_think_like_bobak_survives_cursor_install_and_cleanup(self):
+        personal = self.home / ".cursor" / "skills" / "think-like-bobak"
+        personal.mkdir(parents=True)
+        (personal / "SKILL.md").write_text("my own think-like-bobak\n")
+        result = self.run_installer("full", "--skip-mcp")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        cleanup = subprocess.run(
+            ["bash", str(ROOT / "bin" / "cursor-shared-skill-cleanup.sh"), str(personal.parent)],
+            env=self.env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(0, cleanup.returncode, cleanup.stdout + cleanup.stderr)
+        self.assertEqual("my own think-like-bobak\n", (personal / "SKILL.md").read_text())
+        self.assertFalse((personal / SKILL_DIR_MARKER).exists())
 
     def test_rules_install_keeps_external_rules_and_updates_selected_profile(self):
         agents = self.home / "occonfig" / "AGENTS.md"

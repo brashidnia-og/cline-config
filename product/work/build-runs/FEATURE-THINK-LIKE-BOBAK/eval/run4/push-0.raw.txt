@@ -1,0 +1,92 @@
+```json
+{
+  "decision": "How should the Godot mobile game (Android + iOS) integrate push notifications for match-start and daily-reward reminders?",
+  "map": "match-start event, daily-reward scheduler ─▶ [push service] ─▶ FCM / APNs ─▶ Android + iOS devices\n  ⚠ token lifecycle (device change, reinstall, OS opt-out) · ⚠ APNs requires Apple developer account + cert · ⚠ FCM requires Google Play services on Android",
+  "modifiers": [
+    {"slug": "peripheral-feature", "options": ["A", "B", "C"]},
+    {"slug": "small-data", "options": ["A", "B", "C"]},
+    {"slug": "infrequent-workload", "options": ["A", "B", "C"]}
+  ],
+  "product_visible": true,
+  "options": [
+    {
+      "id": "A",
+      "name": "Direct FCM + APNs calls from game code",
+      "door": "costly",
+      "simplicity": 5,
+      "blast_radius": "Med · every send site + token handling",
+      "effort": "S · 2-3 days",
+      "edges_touched": "match-start, daily-reward, token store, FCM/APNs clients",
+      "tradeoff": "fastest to ship; vendor API leaks into every send site, hard to swap",
+      "claims": [
+        {"text": "no wrapper to maintain", "dir": "pro", "tags": ["simpler"]},
+        {"text": "FCM/APNs API leaks into gameplay code", "dir": "con", "tags": ["lock-in"]},
+        {"text": "every provider change touches all send sites", "dir": "con", "tags": ["blast-radius"]},
+        {"text": "token lifecycle handled ad-hoc per site", "dir": "con", "tags": ["operability"]}
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Push interface + FCM/APNs implementation",
+      "door": "two-way",
+      "simplicity": 4,
+      "blast_radius": "Low · 1 interface, 1 adapter",
+      "effort": "S · 3-4 days",
+      "edges_touched": "match-start, daily-reward → 1 interface → FCM/APNs",
+      "tradeoff": "~80 LOC now for a one-file provider swap and clean token handling",
+      "claims": [
+        {"text": "provider swappable in one file", "dir": "pro", "tags": ["swappable"]},
+        {"text": "token lifecycle owned in one place", "dir": "pro", "tags": ["operability"]},
+        {"text": "interface shaped by game concepts (match, reward), not vendor API", "dir": "pro", "tags": ["fits-pattern"]},
+        {"text": "~80 LOC wrapper", "dir": "con", "tags": ["more-code"]},
+        {"text": "depends on FCM/APNs, behind the adapter", "dir": "con", "tags": ["external-dependency"]}
+      ]
+    },
+    {
+      "id": "C",
+      "name": "Managed push service (e.g. OneSignal / Firebase Cloud Messaging via console)",
+      "door": "costly",
+      "simplicity": 3,
+      "blast_radius": "Med · SDK + external dashboard + token store",
+      "effort": "S · 2-3 days",
+      "edges_touched": "SDK init, dashboard, match-start, daily-reward, token store",
+      "tradeoff": "less code, but a small-vendor SDK for a user-facing channel; dashboard is a second source of truth",
+      "claims": [
+        {"text": "less code to write", "dir": "pro", "tags": ["simpler"]},
+        {"text": "small-vendor SDK for a user-facing channel", "dir": "con", "tags": ["closed-vendor"]},
+        {"text": "dashboard + SDK = two sources of truth", "dir": "con", "tags": ["operability"]},
+        {"text": "vendor roadmap risk for a user-facing feature", "dir": "con", "tags": ["vendor-risk"]}
+      ]
+    }
+  ],
+  "scenario": {
+    "title": "A friend starts a match; the game pushes 'X started a match' to the other player's phone",
+    "beats": [
+      {"beat": "Happy path: match-start event fires, push delivered", "outcomes": {"A": ["ok", "delivered"], "B": ["ok", "delivered"], "C": ["ok", "delivered via SDK"]}},
+      {"beat": "Player reinstalls; old token invalid", "outcomes": {"A": ["warn", "handled per site"], "B": ["ok", "handled in adapter"], "C": ["ok", "SDK handles"]}},
+      {"beat": "Switch to a different push provider in 12 months", "outcomes": {"A": ["fail", "edit every send site"], "B": ["ok", "new class + 1 line"], "C": ["cost", "re-integrate SDK"]}},
+      {"beat": "Add a second notification type (e.g. friend request)", "outcomes": {"A": ["cost", "new send site"], "B": ["ok", "new method on interface"], "C": ["ok", "new SDK call"]}},
+      {"beat": "Roll back the push integration", "outcomes": {"A": ["cost", "revert all sites"], "B": ["ok", "revert 1 class + call sites"], "C": ["cost", "remove SDK + dashboard"]}}
+    ]
+  },
+  "recommendations": [
+    {
+      "option": "B",
+      "why": "▲4 swappable + ▲3 operability (token lifecycle in one place) for ▼2 code; two-way door; matches CP1 (own the boundary, shape by project concepts)",
+      "give_up": "~80 LOC wrapper; one extra concept (Push interface)",
+      "exit_path": "swap the FCM/APNs implementation class for any other provider; interface stays",
+      "flip_if": "a managed service (C) offers a capability FCM/APNs cannot (e.g. deep-link templates, A/B testing) that the game actually needs"
+    },
+    {
+      "option": "C",
+      "when": "if the team wants zero server-side code and accepts a small-vendor SDK for a peripheral feature",
+      "why": "least code; dashboard handles token lifecycle",
+      "give_up": "vendor lock-in on a user-facing channel; two sources of truth",
+      "exit_path": "remove SDK, re-implement behind the B interface",
+      "flip_if": "vendor shuts down or changes pricing; or a second provider is needed"
+    }
+  ],
+  "next_step": "Create a Push interface (send_match_start, send_daily_reward, register_token, unregister_token) and an FCM/APNs implementation class; wire the match-start event and daily-reward scheduler to the interface; verify delivery on one Android and one iOS device",
+  "next_step_kind": "implement"
+}
+```

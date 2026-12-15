@@ -85,12 +85,13 @@ Example: "swappable behind an interface (two-way door)" is ▲4; "~100 more LOC 
 Scoring rules:
 
 - Score = Σ pro W − Σ con W, shown as `+9 −4 = +5`. The score helps rank options; it does not make the decision.
-- **A W5 con is a gate:** the option is ⛔ unless the con is mitigated. Several small pros never offset it.
+- **A W5 con is a gate:** the option is ⛔ unless the con is mitigated (`"mitigated": true` plus a `"mitigation"` saying how). Several small pros never offset it, and no modifier lowers a W5 claim.
+- A claim with several tags takes the highest tag weight.
 - Count each fact once, on the option where it differs; don't repeat it as a con on every other option.
-- Mark inferred claims with `?`.
-- When the top two scores are within 2 points, prefer the better door type, then the simpler option.
+- Mark inferred claims with `?` (`"inferred": true`). An inferred W4–W5 claim on R1 means spike first or wait.
+- Close calls: every option within 2 points of the top score is ranked by door type, then simplicity, then score. If those options have different door types, wait for Bobak.
 
-**Context modifiers.** Adjust a claim's weight when step 1's deciding context matches a row. Clamp the result to W1–W5. Apply a modifier only when its context is verified or stated by Bobak; mark inferred context with `?`. List the modifiers you applied in one line under table A, e.g. `Modifiers: small-data (SQLite dep ▼3→▼4)`.
+**Context modifiers.** Adjust a claim's weight when step 1's deciding context matches a row. Clamp the result to W1–W5. Apply a modifier only when its context is verified or stated by Bobak; mark inferred context with `?`. List each slug once. When the context holds for only some options, limit the modifier to them: `{"slug": "peripheral-feature", "options": ["B", "C"]}` (e.g. only the options that put the vendor behind an interface). List the modifiers in one line under table A, e.g. `Modifiers: small-data: SQLite dep ▼3→▼4`.
 
 | Slug | Context | Adjustment | From |
 |---|---|---|---|
@@ -119,7 +120,7 @@ Cheap ways to convert a door: feature flag, interface/adapter at the boundary, v
 
 Output, in order: **Map** (the step-1 dependency map, risky edges marked `⚠`), **A. At a glance** (ranked; door, simplicity dots, blast radius, effort, score), the **Modifiers** line, **B. Pros / cons** (▲W/▼W claims, edges touched, key trade-off), and **C. Scenario walkthrough**. For C, use one concrete product scenario with 3–5 beats (happy path, failure/edge case, a change in 6–12 months, rollback), with `✅`/`⚠️`/`❌` plus the observable outcome per option. No paragraphs between blocks; keep cells to about 12 words or fewer.
 
-**Use the script.** Write the options, claims (tags or weights), modifiers, scenario and recommendations as JSON shaped like `templates/options.example.json`, then run `python3 scripts/decide.py <file>` (from this skill's directory). It applies the modifiers, scores, W5 gate, tie-break, ranking and the act/wait verdict, renders every block, and exits 1 with a list of what's missing. Fix and rerun until it passes. Without Python, follow `templates/output.md` by hand.
+**Use the script.** Draft the step-5 recommendations first, then write the whole decision as JSON shaped like `templates/options.example.json`: map, options, claims (tags or weights), modifiers, scenario, recommendations, `product_visible` (true/false), `next_step` and `next_step_kind` (`implement`, `spike`, `research` or `ask`). Run `python3 scripts/decide.py <file>` from this skill's directory. It applies the modifiers, scoring, W5 gate, tie-break, ranking and verdict, renders every block, and exits 1 with a list of problems. Fix them and rerun until it passes. Without Python, follow `templates/output.md` by hand.
 
 ## 5. Recommend
 
@@ -133,7 +134,7 @@ R1 — <option>   (score, door)
   Flip if:   the evidence or condition that would make another option win
 ```
 
-Each alternative recommendation must say when it would be preferred (e.g. "if the deadline is under a week"). Recommendations may be conditional on stated context ("business-critical demo → A, otherwise C then B").
+Each alternative recommendation must say when it would be preferred (e.g. "if the deadline is under a week"). Recommendations may be conditional on stated context ("business-critical demo → A, otherwise C then B"). If R1 is not the top-ranked option, give an `override_reason`; that always means wait for Bobak. If every option is gated, recommend none: report "no viable option", and make the next step finding a mitigation or a new option.
 
 - For a less familiar pattern, add **Better when / Worse when** lines with concrete triggers.
 - For a stopgap, name the proper fix, how it runs in parallel (a branch, possibly an AI agent), and when the stopgap gets deleted.
@@ -143,12 +144,15 @@ End with **Next step**: the smallest safe action or experiment.
 
 ## Working files
 
-Keep each step's result in the project's scratch area (`.ai/think-like-bobak/<decision-slug>/` by convention; never commit it): `step1-map.md` (edge rows + deciding context), `step2-options.md`, `options.json` (steps 3–5), `decision.md` (script output). Each step reads only the previous step's file, not the whole conversation. This keeps a small context window usable and lets another session resume.
+Keep each step's result in the project's scratch area (`.ai/think-like-bobak/<decision-slug>/` by convention; never commit it): `step1-map.md` (edge rows + deciding context), `step2-options.md`, `options.json` (steps 3–5), `decision.md` (script output). Each file carries forward what later steps need: step 2 reads `step1-map.md`; steps 3–5 read `step1-map.md` and `step2-options.md` and copy the map into `options.json`. Read these files, not the whole conversation. This keeps a small context window usable and lets another session resume.
 
 ## Acting on Bobak's behalf
 
-- `↔` door, no W5 con, within authorized scope: take R1, proceed, and report the tables briefly.
-- `⇢`/`🔒` door, any W5 con, a product-visible behavior change, or a close call (top two within 2 points with different doors): present the options and wait. A recommendation is not approval.
+The script's last line is the verdict; follow it.
+
+- **Act**: `↔` door, no W5 con, not product-visible, R1 is the top-ranked option, no close call with different doors, and no unverified W4+ premise. Proceed within the scope Bobak already authorized, and report the tables briefly.
+- **Act on the next step only**: a spike or research is next. Run it, then re-run the decision.
+- **Wait for Bobak**: anything else, including product impact not classified, an R1 override, or no viable option. Present the options. A recommendation, even this skill's own, is not approval.
 - Never merge, push, deploy or start the next milestone on inferred approval.
 
 ## Calibration

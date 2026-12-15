@@ -89,6 +89,16 @@ parent_product: none
 - **Targeted install** of only `think-like-bobak` into all six tool destinations, reusing `multitool.sync_skills`' transformation without its stale-skill pass. A full profile install from this branch would have reverted other efforts' in-progress Hermes installs (build-from-requirements, define-* skills from the main checkout's uncommitted work). Installed copies differ from the source only by the tool adaptation header; `hermes skills list` shows the skill enabled. Rerun the normal installer after merge.
 - Small-model eval (`qwen3.8-27b-nvidia`, n = 6 per variant): all checks pass for 0/6 baseline, 0/6 skill-manual (scores wrong in every run), 5/6 skill+script (arithmetic 6/6). See [`EVAL.md`](../build-runs/FEATURE-THINK-LIKE-BOBAK/EVAL.md). Eval-driven fixes: effort accepts `size · duration`; a clearer gated-recommendation error.
 
+**Review follow-up (gpt-6.2-sol review of PR #5, request-changes, 10 findings; all 10 accepted with Bobak's chosen options):**
+- Gate: weight never lowered below 5 for a critical claim; a multi-tag claim takes the highest tag weight; mitigation needs a literal `true` plus `mitigation` text; errors name the blocking con.
+- Ranking: deterministic tie cohort (all options within 2 points of the top), independent of input order; an R1 that isn't top-ranked needs `override_reason` and means Wait.
+- Verdict: missing `product_visible` → Wait; structural `next_step_kind` (implement/spike/research/ask); spike/research → "act on the next step only"; an unverified W4+ premise on R1 → Wait.
+- Validation: full type checks, `--check` renders in memory so it always agrees with rendering, table cells escaped, `map` required, duplicate recommendations rejected, "no viable option" result when every option is gated.
+- Modifiers: optional per-option scope, duplicates rejected, no-op modifiers still reported; example fixed (scope to B/C) with a rollback beat.
+- Working files carry the step-1 map forward; Cursor cleanup script covers the skill.
+- Tests: 49 skill tests, including a per-modifier effect table, input-order permutations, and a wrong-type sweep over every example field. A mutation run (15 mutants, including the reviewer's 2 that survived before) is all killed.
+- Eval re-run with a section-anchored grader that checks every option: skill+script 5/6 (10 calls), skill-manual 0/6, baseline 0/6. See `EVAL.md` for history.
+
 ## Risks
 
 - **README conflict** with other uncommitted work → stage only this feature's hunks.

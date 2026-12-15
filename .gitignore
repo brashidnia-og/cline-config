@@ -13,3 +13,4 @@ __pycache__/
 
 # think-like-bobak eval scratch output
 product/work/build-runs/*/eval/eval_out/
+product/work/build-runs/*/eval/eval_out*/

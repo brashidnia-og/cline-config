@@ -2,12 +2,14 @@
 """Score, gate, rank and render a think-like-bobak decision.
 
 Input: a JSON file shaped like templates/options.example.json.
-Output: Markdown tables A/B/C, recommendations, next step and an act/wait verdict.
+Output: Markdown map, tables A/B/C, recommendations, next step and a verdict.
 
 The model classifies and fills fields; this script applies the arithmetic and
-rules so they are identical on every run and every model size.
+rules so they are identical on every run and every model size. Input order
+never changes the result.
 
 Exit codes: 0 ok, 1 validation errors (listed on stderr), 2 usage/JSON error.
+--check validates and renders in memory, so it fails exactly when rendering would.
 Stdlib only.
 """
 
@@ -19,6 +21,11 @@ import sys
 DOORS = {"two-way": "↔", "costly": "⇢", "one-way": "🔒"}
 DOOR_RANK = {"two-way": 0, "costly": 1, "one-way": 2}
 OUTCOMES = {"ok": "✅", "cost": "⚠️", "fail": "❌"}
+# Common small-model synonyms, normalized before validation.
+OUTCOME_ALIASES = {"warn": "cost", "warning": "cost", "partial": "cost", "⚠️": "cost", "⚠": "cost",
+                   "pass": "ok", "good": "ok", "✅": "ok", "bad": "fail", "broken": "fail", "❌": "fail"}
+NEXT_STEP_KINDS = ("implement", "spike", "research", "ask")
+CLOSE_CALL = 2  # points: options within this of the top score form the tie-break cohort
 
 # Claim tag -> default weight. Mirrored in references/weights.md (a test enforces parity).
 CLAIM_TAGS = {
@@ -68,30 +75,66 @@ MODIFIERS = {
 }
 
 REC_FIELDS = ("why", "give_up", "exit_path", "flip_if")
+REC_OPTIONAL = ("when", "better_when", "worse_when", "override_reason")
+
+
+def nonblank(value):
+    return isinstance(value, str) and value.strip() != ""
+
+
+def is_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def clamp(w):
     return max(1, min(5, w))
 
 
+def cell(value):
+    """Make text safe inside a Markdown table cell."""
+    return str(value).replace("\\", "\\\\").replace("|", "\\|").replace("\n", " ").strip()
+
+
 def base_weight(claim):
-    if isinstance(claim.get("w"), int):
+    """Explicit w, else the highest default among known tags (tag order never matters)."""
+    if is_int(claim.get("w")):
         return claim["w"]
-    for tag in claim.get("tags", []):
-        if tag in CLAIM_TAGS:
-            return CLAIM_TAGS[tag]
-    return None
+    known = [CLAIM_TAGS[t] for t in claim.get("tags") or [] if t in CLAIM_TAGS]
+    return max(known) if known else None
 
 
-def apply_modifiers(claim, modifiers, log):
-    """Return (effective weight, inferred flag); append human-readable changes to log."""
-    w = base_weight(claim)
-    inferred = bool(claim.get("inferred"))
-    if w is None:
-        return None, inferred
-    for slug in modifiers:
-        for tag, side, op, value in MODIFIERS.get(slug, []):
-            if tag not in claim.get("tags", []) or (side != "any" and side != claim.get("dir")):
+def is_mitigated(claim):
+    return claim.get("mitigated") is True and nonblank(claim.get("mitigation"))
+
+
+def modifier_entries(data):
+    """Normalize modifiers to [(slug, option ids or None for all)]."""
+    out = []
+    for m in data.get("modifiers") or []:
+        if isinstance(m, str):
+            out.append((m, None))
+        else:
+            out.append((m["slug"], list(m["options"]) if m.get("options") is not None else None))
+    return out
+
+
+def apply_modifiers(claim, option_id, modifiers, log):
+    """Return (effective weight, inferred flag); append human-readable changes to log.
+
+    A claim whose own weight is 5 (critical) is never lowered by a modifier: a
+    discount on one attribute must not clear a critical risk.
+    """
+    base = base_weight(claim)
+    inferred = claim.get("inferred") is True
+    if base is None:  # validate() rejects this; keep the function total
+        return 1, inferred
+    w = base
+    arrow = "▲" if claim["dir"] == "pro" else "▼"
+    for slug, scope in modifiers:
+        if scope is not None and option_id not in scope:
+            continue
+        for tag, side, op, value in MODIFIERS[slug]:
+            if tag not in (claim.get("tags") or []) or (side != "any" and side != claim["dir"]):
                 continue
             before = w
             if op == "add":
@@ -99,138 +142,269 @@ def apply_modifiers(claim, modifiers, log):
             elif op == "set":
                 w = clamp(value)
             elif op == "infer":
-                inferred = True
-            if w != before:
-                arrow = "▲" if claim["dir"] == "pro" else "▼"
+                if not inferred:
+                    inferred = True
+                    log.append(f"{slug} ({claim['text']} marked ?)")
+                continue
+            if base == 5 and w < 5:
+                w = 5
+                log.append(f"{slug} ({claim['text']} kept {arrow}5: critical)")
+            elif w != before:
                 log.append(f"{slug} ({claim['text']} {arrow}{before}→{arrow}{w})")
-            elif op == "infer":
-                log.append(f"{slug} ({claim['text']} marked ?)")
     return w, inferred
 
 
+def normalize(data):
+    """Map outcome synonyms (e.g. 'warn') to the canonical ok/cost/fail, in place."""
+    scenario = data.get("scenario") if isinstance(data, dict) else None
+    beats = scenario.get("beats") if isinstance(scenario, dict) else None
+    for b in beats if isinstance(beats, list) else []:
+        outs = b.get("outcomes") if isinstance(b, dict) else None
+        for v in outs.values() if isinstance(outs, dict) else []:
+            if isinstance(v, list) and v and isinstance(v[0], str):
+                v[0] = OUTCOME_ALIASES.get(v[0].strip().lower(), v[0].strip().lower())
+    return data
+
+
 def validate(data):
+    """Structural validation. Anything that passes renders without exceptions."""
+    if not isinstance(data, dict):
+        return ["top-level JSON must be an object"]
     errors = []
     options = data.get("options")
     if not isinstance(options, list) or not options:
         return ["options: a non-empty list is required"]
+    if not all(isinstance(o, dict) for o in options):
+        return ["options: every option must be an object"]
     ids = [o.get("id") for o in options]
-    if len(set(ids)) != len(ids) or any(not i for i in ids):
-        errors.append("options: every option needs a unique id")
-    if len(options) < 3 and not data.get("fewer_than_three_reason"):
+    if any(not nonblank(i) for i in ids) or len(set(ids)) != len(ids):
+        return ["options: every option needs a unique, non-blank string id"]
+    if len(options) < 3 and not nonblank(data.get("fewer_than_three_reason")):
         errors.append("options: at least 3 are required, or state fewer_than_three_reason")
-    for slug in data.get("modifiers", []):
-        if slug not in MODIFIERS:
-            errors.append(f"modifiers: unknown slug '{slug}' (known: {', '.join(MODIFIERS)})")
+    if not nonblank(data.get("map")):
+        errors.append("map: the step-1 dependency map is required (text; mark risky edges with ⚠)")
+    if "decision" in data and not nonblank(data["decision"]):
+        errors.append("decision: must be non-blank text when present")
+    if "product_visible" in data and not isinstance(data["product_visible"], bool):
+        errors.append("product_visible: must be true or false (omit only if unknown; that means Wait)")
+
+    mods = data.get("modifiers", [])
+    if not isinstance(mods, list):
+        errors.append("modifiers: must be a list")
+        mods = []
+    seen = set()
+    for m in mods:
+        if isinstance(m, dict):
+            slug, scope = m.get("slug"), m.get("options")
+            if scope is not None and (not isinstance(scope, list) or not scope
+                                      or any(not isinstance(s, str) or s not in ids for s in scope)):
+                errors.append(f"modifiers: '{slug}' options must be a non-empty list of option ids")
+        else:
+            slug = m
+        if not isinstance(slug, str) or slug not in MODIFIERS:
+            errors.append(f"modifiers: unknown slug {slug!r} (known: {', '.join(MODIFIERS)})")
+            continue
+        if slug in seen:
+            errors.append(f"modifiers: '{slug}' listed more than once; list each slug once "
+                          "(use \"options\" to limit it to some options)")
+        seen.add(slug)
+
     for o in options:
         oid = o.get("id", "?")
         for field in ("name", "blast_radius", "edges_touched", "tradeoff"):
-            if not o.get(field):
-                errors.append(f"option {oid}: '{field}' is required")
-        if o.get("door") not in DOORS:
+            if not nonblank(o.get(field)):
+                errors.append(f"option {oid}: '{field}' is required (text)")
+        if not (isinstance(o.get("door"), str) and o["door"] in DOORS):
             errors.append(f"option {oid}: door must be one of {', '.join(DOORS)}")
-        if o.get("simplicity") not in (1, 2, 3, 4, 5):
+        if not (is_int(o.get("simplicity")) and 1 <= o["simplicity"] <= 5):
             errors.append(f"option {oid}: simplicity must be an integer 1-5")
-        if not re.match(r"^(S|M|L|XL)\b", str(o.get("effort", ""))):
-            errors.append(f"option {oid}: effort must start with S, M, L or XL (optionally '· <duration>', e.g. 'M · 4-5 days')")
-        claims = o.get("claims") or []
-        if not claims:
+        if not (isinstance(o.get("effort"), str) and re.match(r"^(S|M|L|XL)\b", o["effort"])):
+            errors.append(f"option {oid}: effort must start with S, M, L or XL "
+                          "(optionally '· <duration>', e.g. 'M · 4-5 days')")
+        claims = o.get("claims")
+        if not isinstance(claims, list) or not claims:
             errors.append(f"option {oid}: at least one pro or con claim is required")
+            continue
         for i, c in enumerate(claims, 1):
-            if not c.get("text"):
-                errors.append(f"option {oid} claim {i}: 'text' is required")
+            where = f"option {oid} claim {i}"
+            if not isinstance(c, dict):
+                errors.append(f"{where}: must be an object")
+                continue
+            if not nonblank(c.get("text")):
+                errors.append(f"{where}: 'text' is required")
             if c.get("dir") not in ("pro", "con"):
-                errors.append(f"option {oid} claim {i}: dir must be 'pro' or 'con'")
-            w = base_weight(c)
-            if w is None:
-                errors.append(f"option {oid} claim {i}: give 'w' (1-5) or a known tag")
-            elif not 1 <= w <= 5:
-                errors.append(f"option {oid} claim {i}: w must be 1-5")
-    scenario = data.get("scenario") or {}
-    beats = scenario.get("beats") or []
-    if not scenario.get("title"):
+                errors.append(f"{where}: dir must be 'pro' or 'con'")
+            tags = c.get("tags", [])
+            if not (isinstance(tags, list) and all(isinstance(t, str) for t in tags)):
+                errors.append(f"{where}: tags must be a list of strings")
+                continue
+            if "w" in c and not (is_int(c["w"]) and 1 <= c["w"] <= 5):
+                errors.append(f"{where}: w must be an integer 1-5")
+            elif base_weight(c) is None:
+                errors.append(f"{where}: give 'w' (1-5) or a known tag (references/weights.md)")
+            for flag in ("inferred", "mitigated"):
+                if flag in c and not isinstance(c[flag], bool):
+                    errors.append(f"{where}: {flag} must be true or false")
+            if c.get("mitigated") is True and not nonblank(c.get("mitigation")):
+                errors.append(f"{where}: mitigated is true, so 'mitigation' must describe it")
+
+    scenario = data.get("scenario")
+    if not isinstance(scenario, dict):
+        errors.append("scenario: an object with 'title' and 3-5 'beats' is required")
+        scenario = {}
+    if not nonblank(scenario.get("title")):
         errors.append("scenario: 'title' is required (name the user, action and data)")
-    if not 3 <= len(beats) <= 5:
-        errors.append("scenario: 3-5 beats are required")
-    for b in beats:
-        outs = b.get("outcomes") or {}
+    beats = scenario.get("beats")
+    if not isinstance(beats, list) or not 3 <= len(beats) <= 5:
+        errors.append("scenario: 3-5 beats are required (happy path, failure, 6-12 month change, rollback)")
+        beats = beats if isinstance(beats, list) else []
+    for n, b in enumerate(beats, 1):
+        if not isinstance(b, dict):
+            errors.append(f"scenario beat {n}: must be an object")
+            continue
+        if not nonblank(b.get("beat")):
+            errors.append(f"scenario beat {n}: 'beat' label is required")
+        outs = b.get("outcomes")
+        if not isinstance(outs, dict):
+            errors.append(f"scenario beat {n}: 'outcomes' must map each option id to [ok|cost|fail, outcome]")
+            continue
         for oid in ids:
-            cell = outs.get(oid)
-            if not (isinstance(cell, list) and len(cell) == 2 and cell[0] in OUTCOMES and cell[1]):
-                errors.append(f"scenario beat '{b.get('beat', '?')}': option {oid} needs [ok|cost|fail, outcome]")
-    recs = data.get("recommendations") or []
-    if not 1 <= len(recs) <= 3:
-        errors.append("recommendations: 1-3 are required")
+            v = outs.get(oid)
+            if not (isinstance(v, list) and len(v) == 2 and isinstance(v[0], str) and v[0] in OUTCOMES
+                    and nonblank(v[1])):
+                errors.append(f"scenario beat {n}: option {oid} needs [\"ok\"|\"cost\"|\"fail\", \"outcome text\"]; "
+                              f"got {json.dumps(v, ensure_ascii=False)}")
+
+    recs = data.get("recommendations")
+    if not isinstance(recs, list) or len(recs) > 3:
+        errors.append("recommendations: a list of 0-3 is required (0 only when every option is gated)")
+        recs = []
+    rec_ids = []
     for n, r in enumerate(recs, 1):
-        if r.get("option") not in ids:
+        if not isinstance(r, dict):
+            errors.append(f"R{n}: must be an object")
+            continue
+        if not (isinstance(r.get("option"), str) and r["option"] in ids):
             errors.append(f"R{n}: option must be one of {', '.join(map(str, ids))}")
+        else:
+            rec_ids.append(r["option"])
         for field in REC_FIELDS:
-            if not r.get(field):
+            if not nonblank(r.get(field)):
                 errors.append(f"R{n}: '{field}' is required")
-        if n > 1 and not r.get("when"):
+        for field in REC_OPTIONAL:
+            if field in r and not nonblank(r[field]):
+                errors.append(f"R{n}: '{field}' must be non-blank text when present")
+        if n > 1 and not nonblank(r.get("when")):
             errors.append(f"R{n}: alternatives must say 'when' they would be preferred")
-    if not data.get("next_step"):
+    if len(set(rec_ids)) != len(rec_ids):
+        errors.append("recommendations: each option may be recommended once")
+    if not nonblank(data.get("next_step")):
         errors.append("next_step: the smallest safe action or experiment is required")
+    if data.get("next_step_kind") not in NEXT_STEP_KINDS:
+        errors.append(f"next_step_kind: must be one of {', '.join(NEXT_STEP_KINDS)}")
     return errors
+
+
+def rank(results):
+    """Deterministic ranking, independent of input order.
+
+    Viable options within CLOSE_CALL of the top score form a cohort ordered by
+    door, then simplicity, then score, then id. Others follow by score, then id;
+    gated options come last.
+    """
+    viable = [i for i in results if not results[i]["gated"]]
+    gated = sorted((i for i in results if results[i]["gated"]), key=lambda i: (-results[i]["score"], i))
+    if not viable:
+        return [], gated
+    top = max(results[i]["score"] for i in viable)
+    cohort = sorted((i for i in viable if results[i]["score"] >= top - CLOSE_CALL),
+                    key=lambda i: (DOOR_RANK[results[i]["option"]["door"]],
+                                   -results[i]["option"]["simplicity"], -results[i]["score"], i))
+    rest = sorted((i for i in viable if i not in cohort), key=lambda i: (-results[i]["score"], i))
+    return cohort, cohort + rest + gated
 
 
 def evaluate(data):
     """Return (results by option id, ranked ids, modifier log)."""
-    modifiers = data.get("modifiers", [])
+    modifiers = modifier_entries(data)
     log, results = [], {}
     for o in data["options"]:
-        pros, cons, gated = [], [], False
+        pros, cons, gates, unverified = [], [], [], False
         for c in o["claims"]:
-            w, inferred = apply_modifiers(c, modifiers, log)
-            entry = (w, c["text"] + ("?" if inferred else ""))
+            w, inferred = apply_modifiers(c, o["id"], modifiers, log)
+            text = c["text"] + ("?" if inferred else "")
+            if c["dir"] == "con" and w == 5 and is_mitigated(c):
+                text += f" (mitigated: {c['mitigation']})"
+            entry = (w, text)
             (pros if c["dir"] == "pro" else cons).append(entry)
-            if c["dir"] == "con" and w == 5 and not c.get("mitigated"):
-                gated = True
+            if c["dir"] == "con" and w == 5 and not is_mitigated(c):
+                raised = base_weight(c) != 5
+                gates.append(f"'{c['text']}'" + (" (raised to ▼5 by a modifier)" if raised else ""))
+            if inferred and w >= 4:
+                unverified = True
         plus, minus = sum(w for w, _ in pros), sum(w for w, _ in cons)
-        results[o["id"]] = {"option": o, "pros": pros, "cons": cons,
-                            "plus": plus, "minus": minus, "score": plus - minus, "gated": gated}
-    open_ids = sorted((i for i in results if not results[i]["gated"]),
-                      key=lambda i: -results[i]["score"])
-    if len(open_ids) >= 2:
-        a, b = results[open_ids[0]], results[open_ids[1]]
-        if a["score"] - b["score"] <= 2:
-            key = lambda r: (DOOR_RANK[r["option"]["door"]], -r["option"]["simplicity"])
-            if key(b) < key(a):
-                open_ids[0], open_ids[1] = open_ids[1], open_ids[0]
-    ranked = open_ids + [i for i in results if results[i]["gated"]]
+        results[o["id"]] = {"option": o, "pros": pros, "cons": cons, "plus": plus, "minus": minus,
+                            "score": plus - minus, "gated": bool(gates), "gates": gates,
+                            "unverified": unverified}
+    cohort, ranked = rank(results)
+    for i in results:
+        results[i]["cohort"] = i in cohort
     return results, ranked, log
 
 
 def verdict(data, results, ranked):
-    reasons = []
     recs = data.get("recommendations") or []
-    r1 = results.get(recs[0]["option"]) if recs else None
-    if r1 is None:
-        return "Wait for Bobak: no recommendation"
+    if not recs:
+        return "Wait for Bobak: no option survives the W5 gate"
+    r1 = results[recs[0]["option"]]
+    reasons = []
     if r1["option"]["door"] != "two-way":
         reasons.append(f"R1 door is {r1['option']['door']}")
     if any(w == 5 for w, _ in r1["cons"]):
         reasons.append("R1 has a W5 con")
-    if data.get("product_visible"):
+    if "product_visible" not in data:
+        reasons.append("product impact not classified")
+    elif data["product_visible"]:
         reasons.append("product-visible behavior change")
-    open_ids = [i for i in ranked if not results[i]["gated"]]
-    if len(open_ids) >= 2:
-        a, b = results[open_ids[0]], results[open_ids[1]]
-        if abs(a["score"] - b["score"]) <= 2 and a["option"]["door"] != b["option"]["door"]:
-            reasons.append("close call with different doors")
-    return "Wait for Bobak: " + "; ".join(reasons) if reasons else "Act: proceed with R1 and report"
+    if ranked and recs[0]["option"] != ranked[0]:
+        reasons.append("R1 overrides the score ranking")
+    cohort = [i for i in ranked if results[i]["cohort"]]
+    if len({results[i]["option"]["door"] for i in cohort}) > 1:
+        reasons.append("close call with different doors")
+    kind = data["next_step_kind"]
+    if kind == "ask":
+        reasons.append("next step is a question for Bobak")
+    if r1["unverified"] and kind not in ("spike", "research"):
+        reasons.append("R1 rests on an unverified W4+ claim")
+    if reasons:
+        return "Wait for Bobak: " + "; ".join(reasons)
+    if kind in ("spike", "research"):
+        return f"Act on the next step only ({kind}), then re-run this decision"
+    return "Act: proceed with R1 within the authorized scope, and report"
 
 
 def claims_cell(entries, arrow):
-    ordered = sorted(entries, key=lambda e: -e[0])
-    return " · ".join(f"{arrow}{w} {t}" for w, t in ordered) or "—"
+    ordered = sorted(entries, key=lambda e: (-e[0], e[1]))
+    return " · ".join(f"{arrow}{w} {cell(t)}" for w, t in ordered) or "—"
+
+
+def modifiers_line(data, log):
+    entries = modifier_entries(data)
+    if not entries:
+        return "Modifiers: none"
+    parts = []
+    for slug, scope in entries:
+        changes = [e[len(slug) + 2:-1] for e in log if e.startswith(slug + " (")]
+        label = slug + (f" [{', '.join(scope)}]" if scope else "")
+        parts.append(f"{label}: " + ("; ".join(changes) if changes else "no matching claims"))
+    return "Modifiers: " + " · ".join(parts)
 
 
 def render(data, results, ranked, log):
     out = []
     if data.get("decision"):
         out += [f"**Decision:** {data['decision']}", ""]
-    if data.get("map"):
-        out += ["```text", data["map"].rstrip("\n"), "```", ""]
+    out += ["```text", data["map"].rstrip("\n").replace("```", "'''"), "```", ""]
     out += ["**A. At a glance**", "",
             "| | Option | Door | Simplicity | Blast radius | Effort | Score |",
             "|---|---|---|---|---|---|---|"]
@@ -238,49 +412,64 @@ def render(data, results, ranked, log):
         r, o = results[i], results[i]["option"]
         dots = "●" * o["simplicity"] + "○" * (5 - o["simplicity"])
         score = "⛔" if r["gated"] else f"{r['score']:+d}"
-        out.append(f"| {i} | {o['name']} | {DOORS[o['door']]} | {dots} | {o['blast_radius']} | {o['effort']} | {score} |")
-    out += ["", "Modifiers: " + ("; ".join(log) if log else "none"), "",
+        out.append(f"| {cell(i)} | {cell(o['name'])} | {DOORS[o['door']]} | {dots} | "
+                   f"{cell(o['blast_radius'])} | {cell(o['effort'])} | {score} |")
+    out += ["", modifiers_line(data, log), "",
             "**B. Pros / cons**", "",
             "| Option | Pros | Cons | Edges touched | Key trade-off |", "|---|---|---|---|---|"]
     for i in ranked:
         r, o = results[i], results[i]["option"]
-        out.append(f"| {i} | {claims_cell(r['pros'], '▲')} | {claims_cell(r['cons'], '▼')} "
-                   f"| {o['edges_touched']} | {o['tradeoff']} |")
+        out.append(f"| {cell(i)} | {claims_cell(r['pros'], '▲')} | {claims_cell(r['cons'], '▼')} "
+                   f"| {cell(o['edges_touched'])} | {cell(o['tradeoff'])} |")
     out += ["", "Scores: " + " · ".join(
         f"{i} +{results[i]['plus']} −{results[i]['minus']} = {results[i]['score']:+d}"
         + (" ⛔" if results[i]["gated"] else "") for i in ranked), ""]
     sc = data["scenario"]
     out += [f"**C. Scenario walkthrough:** {sc['title']}", "",
-            "| Beat | " + " | ".join(ranked) + " |", "|---|" + "---|" * len(ranked)]
+            "| Beat | " + " | ".join(cell(i) for i in ranked) + " |", "|---|" + "---|" * len(ranked)]
     for b in sc["beats"]:
-        cells = [f"{OUTCOMES[b['outcomes'][i][0]]} {b['outcomes'][i][1]}" for i in ranked]
-        out.append(f"| {b['beat']} | " + " | ".join(cells) + " |")
-    out += ["", "**Recommendations**", "", "```text"]
-    for n, rec in enumerate(data["recommendations"], 1):
-        r = results[rec["option"]]
-        score = "⛔" if r["gated"] else f"{r['score']:+d}"
-        out.append(f"R{n} — {rec['option']}. {r['option']['name']}   ({score}, {r['option']['door']})")
-        if n > 1:
-            out.append(f"  {'When:':<13}{rec['when']}")
-        for label, field in (("Why", "why"), ("Give up", "give_up"), ("Exit path", "exit_path"),
-                             ("Flip if", "flip_if"), ("Better when", "better_when"),
-                             ("Worse when", "worse_when")):
-            if rec.get(field):
-                out.append(f"  {label + ':':<13}{rec[field]}")
-    out += ["```", "", f"**Next step:** {data['next_step']}", "", f"**{verdict(data, results, ranked)}**"]
+        cells = [f"{OUTCOMES[b['outcomes'][i][0]]} {cell(b['outcomes'][i][1])}" for i in ranked]
+        out.append(f"| {cell(b['beat'])} | " + " | ".join(cells) + " |")
+    out += ["", "**Recommendations**", ""]
+    recs = data["recommendations"]
+    if not recs:
+        out += ["No viable option: every option is gated by an unmitigated W5 con. "
+                "Find a mitigation or a new option before deciding.", ""]
+    else:
+        out.append("```text")
+        for n, rec in enumerate(recs, 1):
+            r = results[rec["option"]]
+            score = "⛔" if r["gated"] else f"{r['score']:+d}"
+            out.append(f"R{n} — {rec['option']}. {r['option']['name']}   ({score}, {r['option']['door']})")
+            for label, field in (("When", "when"), ("Override", "override_reason"), ("Why", "why"),
+                                 ("Give up", "give_up"), ("Exit path", "exit_path"), ("Flip if", "flip_if"),
+                                 ("Better when", "better_when"), ("Worse when", "worse_when")):
+                if rec.get(field):
+                    out.append(f"  {label + ':':<13}{rec[field]}")
+        out += ["```", ""]
+    out += [f"**Next step ({data['next_step_kind']}):** {data['next_step']}", "",
+            f"**{verdict(data, results, ranked)}**"]
     return "\n".join(out) + "\n"
 
 
-def semantic_errors(data, results):
+def semantic_errors(data, results, ranked):
     errors = []
-    for n, rec in enumerate(data.get("recommendations") or [], 1):
+    recs = data.get("recommendations") or []
+    viable = [i for i in ranked if not results[i]["gated"]]
+    if not recs and viable:
+        errors.append(f"recommendations: at least 1 is required while options {', '.join(viable)} are viable")
+    for n, rec in enumerate(recs, 1):
         if results[rec["option"]]["gated"]:
-            errors.append(f"R{n}: option {rec['option']} is gated by an unmitigated W5 con; remove this "
-                          "recommendation, recommend another option, or (only if a real mitigation exists) set "
-                          "mitigated: true on that con and describe the mitigation in its text")
-    if "user-facing-timing" in data.get("modifiers", []) and not re.search(
-            r"\b(research|spike|measure)", data.get("next_step", ""), re.I):
-        errors.append("next_step: user-facing timing is unresearched; the next step must research, measure or spike it")
+            errors.append(f"R{n}: option {rec['option']} is gated (⛔) by unmitigated W5 con(s): "
+                          f"{', '.join(results[rec['option']]['gates'])}. Delete R{n} from recommendations, "
+                          "or, only if a real mitigation exists, set \"mitigated\": true and \"mitigation\" "
+                          "on that exact con")
+    if recs and viable and recs[0]["option"] != ranked[0] and not recs[0].get("override_reason"):
+        errors.append(f"R1: option {recs[0]['option']} is not the top-ranked option ({ranked[0]}); recommend "
+                      f"{ranked[0]} first, or add 'override_reason' explaining why the ranking is wrong here")
+    timing = any(slug == "user-facing-timing" for slug, _ in modifier_entries(data))
+    if timing and data.get("next_step_kind") not in ("spike", "research"):
+        errors.append("next_step_kind: user-facing timing is unresearched; the next step must be a spike or research")
     return errors
 
 
@@ -306,16 +495,16 @@ def main(argv=None):
     if not isinstance(data, dict):
         print("error: top-level JSON must be an object", file=sys.stderr)
         return 2
-    errors = validate(data)
+    errors = validate(normalize(data))
     if errors:
         return report(errors)
     results, ranked, log = evaluate(data)
-    errors = semantic_errors(data, results)
+    errors = semantic_errors(data, results, ranked)
     if errors:
         return report(errors)
+    text = render(data, results, ranked, log)
     if args.check:
         return 0
-    text = render(data, results, ranked, log)
     if args.out:
         with open(args.out, "w", encoding="utf-8") as fh:
             fh.write(text)
