@@ -26,6 +26,9 @@ OUTCOME_ALIASES = {"warn": "cost", "warning": "cost", "partial": "cost", "⚠️
                    "pass": "ok", "good": "ok", "✅": "ok", "bad": "fail", "broken": "fail", "❌": "fail"}
 NEXT_STEP_KINDS = ("implement", "spike", "research", "ask")
 EXPERIMENTS = ("spike", "research")
+ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,15}")
+TIMEBOX_RE = re.compile(r"\d+(\.\d+)?\s*(m|min|mins|minutes?|h|hrs?|hours?|d|days?|w|wks?|weeks?)\b.*",
+                        re.IGNORECASE)
 CLOSE_CALL = 2  # points: options within this of the top score form the tie-break cohort
 
 # Claim tag -> default weight. Mirrored in references/weights.md (a test enforces parity).
@@ -101,11 +104,20 @@ def cell(value):
     return inline(value).replace("\\", "\\\\").replace("|", "\\|")
 
 
+def has_critical_tag(claim):
+    return claim.get("dir") == "con" and any(CLAIM_TAGS.get(t) == 5 for t in claim.get("tags") or []
+                                             if isinstance(t, str))
+
+
 def base_weight(claim):
-    """Explicit w, else the highest default among known tags (tag order never matters)."""
+    """Explicit w, else the highest default among known tags (tag order never matters).
+
+    A con with a critical tag is always at least W5: an explicit lower w cannot
+    hide it. If the tag is wrong, fix the tag.
+    """
+    known = [CLAIM_TAGS[t] for t in claim.get("tags") or [] if isinstance(t, str) and t in CLAIM_TAGS]
     if is_int(claim.get("w")):
-        return claim["w"]
-    known = [CLAIM_TAGS[t] for t in claim.get("tags") or [] if t in CLAIM_TAGS]
+        return max(claim["w"], 5) if has_critical_tag(claim) else claim["w"]
     return max(known) if known else None
 
 
@@ -189,8 +201,9 @@ def validate(data):
     if not all(isinstance(o, dict) for o in options):
         return ["options: every option must be an object"]
     ids = [o.get("id") for o in options]
-    if any(not nonblank(i) for i in ids) or len(set(ids)) != len(ids):
-        return ["options: every option needs a unique, non-blank string id"]
+    if any(not isinstance(i, str) or not ID_RE.fullmatch(i) for i in ids) or len(set(ids)) != len(ids):
+        return ["options: every option needs a unique short id (letters, digits, '-', '_' or '.', "
+                "up to 16 characters, e.g. 'A')"]
     if len(options) < 3 and not nonblank(data.get("fewer_than_three_reason")):
         errors.append("options: at least 3 are required, or state fewer_than_three_reason")
     if not nonblank(data.get("map")):
@@ -314,8 +327,10 @@ def validate(data):
         errors.append("next_step: the smallest safe action or experiment is required")
     if data.get("next_step_kind") not in NEXT_STEP_KINDS:
         errors.append(f"next_step_kind: must be one of {', '.join(NEXT_STEP_KINDS)}")
-    if data.get("next_step_kind") in EXPERIMENTS and not nonblank(data.get("next_step_timebox")):
-        errors.append("next_step_timebox: a spike or research step needs a time limit (e.g. '2 hours'); "
+    box = data.get("next_step_timebox")
+    if data.get("next_step_kind") in EXPERIMENTS and not (isinstance(box, str) and TIMEBOX_RE.fullmatch(box.strip())):
+        errors.append("next_step_timebox: a spike or research step needs a time limit as a number and unit "
+                      "(e.g. '2 hours', '30 min', '1 day'); "
                       "if the step changes product code, it is not a spike: use 'implement'")
     return errors
 
@@ -515,8 +530,8 @@ def main(argv=None):
     try:
         with open(args.input, encoding="utf-8") as fh:
             data = json.load(fh)
-    except (OSError, json.JSONDecodeError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+    except (OSError, ValueError) as exc:  # ValueError covers JSONDecodeError and UnicodeDecodeError
+        print(f"error: {args.input}: {exc}", file=sys.stderr)
         return 2
     if not isinstance(data, dict):
         print("error: top-level JSON must be an object", file=sys.stderr)
@@ -531,11 +546,19 @@ def main(argv=None):
     text = render(data, results, ranked, log)
     if args.check:
         return 0
-    if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
-            fh.write(text)
-    else:
-        sys.stdout.write(text)
+    try:
+        if args.out:
+            with open(args.out, "w", encoding="utf-8") as fh:
+                fh.write(text)
+        elif hasattr(sys.stdout, "buffer"):
+            sys.stdout.flush()
+            sys.stdout.buffer.write(text.encode("utf-8"))  # UTF-8 whatever the terminal encoding
+            sys.stdout.buffer.flush()
+        else:
+            sys.stdout.write(text)
+    except OSError as exc:
+        print(f"error: cannot write output: {exc}", file=sys.stderr)
+        return 2
     return 0
 
 

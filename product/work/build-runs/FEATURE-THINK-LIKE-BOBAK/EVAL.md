@@ -16,6 +16,8 @@ This evaluation measures **structure and rule-following**. The grader ([`eval/gr
 
 Its regression tests (`GraderTests` in `tests/test_think_like_bobak.py`) include the adversarial outputs from the PR #5 follow-up review, which the earlier grader passed.
 
+**Limits.** The grader is a line-based heuristic, not a Markdown parser. It is good enough to catch the failures small models actually made in these runs. A deliberately crafted report can still pass, for example one with an unclosed outer fence, a duplicate scenario column, an R2 naming an option that does not exist, or a ▼5 con written as "(mitigated: no)". Treat the counts as rule-following rates for real model output, not as proof of correctness. The correctness guarantees (scoring, gating, ranking, verdict, safe rendering) come from `decide.py` and its unit and mutation tests, not from the grader.
+
 It does **not** measure decision quality: whether the pick matches what Bobak would choose. The disagreement loop in SKILL.md is the intended source of that signal.
 
 For skill+script, the arithmetic, gate and ranking checks re-derive the rules from the rendered tables, so they mostly confirm the script, which has its own tests. The checks that depend on the model are whether the JSON gets past the script's validation within 3 attempts, and whether the expected modifier was declared.
@@ -57,7 +59,7 @@ Results: `eval/results-run{1..4}.json`. After the follow-up review, the script r
 
 ## Mutation check
 
-`python3 mutation_check.py` (in this folder) injects 24 single-line bugs into `decide.py`, covering every finding from both reviews. The unit tests must fail for each one; currently 24/24 are caught. Re-run it after changing the script or the tests.
+`python3 mutation_check.py` (in this folder) injects 29 single-line bugs into `decide.py`, one for each script-level finding from the three reviews. The unit tests must fail for each one; currently 29/29 are caught. It mutates only `decide.py`: the grader, the Cursor cleanup and the docs are covered by their own regression tests (`GraderTests`, `test_personal_think_like_bobak_survives_cursor_install_and_cleanup`, and the parity tests). Re-run it after changing the script or the tests.
 
 ## Changes made because of the evaluation
 

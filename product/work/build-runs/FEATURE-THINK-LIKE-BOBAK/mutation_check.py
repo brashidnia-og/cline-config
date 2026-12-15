@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Mutation check for think-like-bobak's decide.py.
+"""Mutation check for think-like-bobak's decide.py (the script only).
 
-Each mutant makes one small, plausible bug. The skill's unit tests must fail for
+Each mutant makes one small, plausible bug in decide.py. The grader, the Cursor
+cleanup and the docs are covered by their own regression tests, not by this file. The skill's unit tests must fail for
 every mutant ("killed"). Run from anywhere:
 
     python3 product/work/build-runs/FEATURE-THINK-LIKE-BOBAK/mutation_check.py
@@ -43,13 +44,20 @@ MUTANTS = {
     "timing ignores R1": ('if recs and results[recs[0]["option"]]["timing"] and',
                           'if recs and any(r["timing"] for r in results.values()) and'),
     "ask not allowed for timing": ('not in EXPERIMENTS + ("ask",):', "not in EXPERIMENTS:"),
-    "no time-box required": ('if data.get("next_step_kind") in EXPERIMENTS and not nonblank(data.get("next_step_timebox")):',
-                             "if False:"),
+    "no time-box required": ('if data.get("next_step_kind") in EXPERIMENTS and not (isinstance(box, str)',
+                             'if False and (isinstance(box, str)'),
     "line breaks not flattened": (r'return re.sub(r"\r\n|\r|\n|\u2028|\u2029|\x85", " ", str(value)).strip()',
                                   "return str(value).strip()"),
     "map fences not neutralized": ('[line.replace("```", "\'\'\'").replace("~~~", "\'\'\'") for line in map_lines]',
                                    "map_lines"),
     "invalid unicode accepted": ('json.dumps(data, ensure_ascii=False).encode("utf-8")', "pass"),
+    # from the third review
+    "explicit w hides critical con": ('return max(claim["w"], 5) if has_critical_tag(claim) else claim["w"]',
+                                      'return claim["w"]'),
+    "multiline ids accepted": ("not ID_RE.fullmatch(i)", "not i.strip()"),
+    "any timebox text accepted": ("TIMEBOX_RE.fullmatch(box.strip())", "box.strip()"),
+    "decode error traceback": ("except (OSError, ValueError) as exc:", "except (OSError, json.JSONDecodeError) as exc:"),
+    "output uses terminal encoding": ('elif hasattr(sys.stdout, "buffer"):', "elif False:"),
     "null scope accepted": ('if "options" in m and (not isinstance(scope, list)',
                             'if scope is not None and (not isinstance(scope, list)'),
 }

@@ -14,7 +14,7 @@ Back button ───┘                           └─▶ lobby state, match 
 
 | | Option | Door | Simplicity | Blast radius | Effort | Score |
 |---|---|---|---|---|---|---|
-| A | Thin interface + adapter | ↔ | ●●●●○ | Low · 3 files | S | +7 |
+| A | Thin interface + adapter | ↔ | ●●●●○ | Low · 3 files | S | +5 |
 | B | … | ⇢ | ●●○○○ | High · 4 modules | L | ⛔ |
 
 Modifiers: small-data: SQLite dep ▼3→▼4 · peripheral-feature [B]: no matching claims
@@ -55,4 +55,8 @@ R2 — <option>   (score, door)
 
 **Next step (implement | spike | research | ask; spike and research add a time-box):** the smallest safe action or experiment (a spike when a premise is unverified).
 
-**Verdict:** `Act` only with a `↔` door, no W5 con, not product-visible, R1 = top-ranked, no mixed-door close call and no unverified W4+ premise. `Act on the next step only` for a time-boxed spike or research within the authorized scope that ships no product change. Otherwise `Wait for Bobak`, with the reasons.
+End with exactly one verdict line, in bold, in one of these forms (the same as `decide.py`):
+
+- `**Wait for Bobak: <reasons>**` if any of these hold: every option is gated, R1 has a `⇢`/`🔒` door or a W5 con (even mitigated), the change is product-visible or unclassified, R1 is not the top-ranked option, a close call with different doors, R1 rests on an unverified W4+ claim (unless the next step is a spike or research), or the next step is `ask`. Wait wins over everything below.
+- `**Act on the next step only if it is a <spike|research> within the authorized scope, time-boxed to <N unit>, that ships no product change; then re-run this decision**`
+- `**Act: proceed with R1 within the authorized scope, and report**`

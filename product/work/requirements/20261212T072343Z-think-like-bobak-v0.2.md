@@ -107,6 +107,12 @@ parent_product: none
 - Grader moved to `eval/grader.py` with regression tests for the reviewer's adversarial outputs; `eval/regrade.py` re-grades archived runs (run 4 unchanged: 0/6, 0/6, 5/6).
 - `mutation_check.py` committed: 24/24 mutants killed.
 
+**Third review follow-up (request-changes, 2 major + 5 minor; Bobak chose "go + review"):**
+- A con with a critical tag is floored at W5 even with an explicit lower `w`.
+- Option ids are short single-line labels; the time-box needs a number and unit; invalid UTF-8 input and non-UTF-8 terminals no longer crash.
+- `templates/output.md` uses a consistent example and the script's exact verdict lines and precedence.
+- EVAL.md and the PR description state the grader's limits and describe the mutation check as script-only (29/29).
+
 ## Risks
 
 - **README conflict** with other uncommitted work → stage only this feature's hunks.

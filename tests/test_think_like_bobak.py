@@ -9,6 +9,7 @@ import copy
 import importlib.util
 import itertools
 import json
+import os
 import re
 import subprocess
 import sys
@@ -373,8 +374,41 @@ class DecideTests(unittest.TestCase):
         self.assertIn("ships no product change", spike)
 
     def test_experiment_needs_timebox(self):
-        data = decision([option("A"), option("B"), option("C")], next_step_kind="research")
-        self.assertTrue(any("next_step_timebox" in e for e in self.mod.validate(data)))
+        for box in (None, "", "until done", "soon", "hours", "a while"):
+            data = decision([option("A"), option("B"), option("C")], next_step_kind="research")
+            if box is not None:
+                data["next_step_timebox"] = box
+            self.assertTrue(any("next_step_timebox" in e for e in self.mod.validate(data)), box)
+        for box in ("2 hours", "30 min", "1 day", "1.5h", "2 days max"):
+            data = decision([option("A"), option("B"), option("C")], next_step_kind="spike", next_step_timebox=box)
+            self.assertFalse(any("next_step_timebox" in e for e in self.mod.validate(data)), box)
+
+    def test_explicit_weight_cannot_hide_critical_con(self):
+        loss = {"text": "Loses offline saves on upgrade", "dir": "con", "tags": ["data-loss"], "w": 4}
+        opts = [option("A", claims=[pro(5), loss]), option("B", claims=[pro(1)]), option("C", claims=[pro(1)])]
+        results, _, log = self.run_eval(decision(opts, recs=[rec("B")]))
+        self.assertTrue(results["A"]["gates"])
+        self.assertIn(5, [w for w, _ in results["A"]["cons"]])
+        self.assertTrue(any("kept ▼5" in e for e in log), log)
+        # a pro with a critical tag may still carry a lower explicit weight
+        self.assertEqual(3, self.mod.base_weight({"text": "p", "dir": "pro", "tags": ["security"], "w": 3}))
+
+    def test_option_ids_must_be_short_single_line(self):
+        for bad in ("A\n```", "A B", "-A", "A|B", "X" * 17, "A\r"):
+            opts = [option(bad), option("B"), option("C")]
+            self.assertTrue(any("short id" in e for e in self.mod.validate(decision(opts, recs=[rec(bad)]))), bad)
+
+    def test_cli_handles_bad_encodings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "bad.json"
+            bad.write_bytes(b'{"options": "\xff\xfe"}')
+            p = subprocess.run([sys.executable, str(SCRIPT), str(bad)], capture_output=True, text=True)
+            self.assertEqual(2, p.returncode)
+            self.assertNotIn("Traceback", p.stderr)
+        env = dict(os.environ, PYTHONIOENCODING="ascii")
+        p = subprocess.run([sys.executable, str(SCRIPT), str(EXAMPLE)], capture_output=True, env=env)
+        self.assertEqual(0, p.returncode, p.stderr)
+        self.assertIn("▲".encode("utf-8"), p.stdout)
 
     def test_unresearched_timing_requires_spike_or_research_kind(self):
         claims = [{"text": "3 s timeout", "dir": "con", "tags": ["unresearched-timing"]}, pro(5)]
