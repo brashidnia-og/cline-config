@@ -129,6 +129,7 @@ warn_claude_compatible_collisions() {
 install_opencode_global() {
   local profile_root="$1"
   local dry_run="${2:-0}"
+  local with_git_task_tracker="${3:-0}"
 
   local oc_dir agents_dest skills_dest skills_src
   oc_dir="$(resolve_opencode_global_dir)"
@@ -165,11 +166,16 @@ install_opencode_global() {
   sync_profile_rules opencode "$profile_name" "$agents_dest" "$dry_run"
   if [[ "$dry_run" == "1" ]]; then
     info "  [dry-run] replace skills in ${skills_dest}/"
+    # Reconcile the optional git-task-tracker skill (reports the disposition).
+    reconcile_optional_skill "$with_git_task_tracker" "$skills_dest" opencode --dry-run
     install_opencode_agents "$profile_name" "$agents_dir" 1
     return
   fi
 
-  sync_tree "$skills_src" "$skills_dest" 0
+  sync_tree "$skills_src" "$skills_dest" 0 git-task-tracker
+  # Reconcile the optional git-task-tracker skill in the global skills dir;
+  # the bulk cleanup above preserved git-task-tracker.
+  reconcile_optional_skill "$with_git_task_tracker" "$skills_dest" opencode
 
   warn_claude_compatible_collisions "$skills_src"
 
@@ -191,6 +197,7 @@ install_opencode_project() {
   local project_dir="$2"
   local dry_run="${3:-0}"
   local write_rules="$4"
+  local with_git_task_tracker="${5:-0}"
 
   local oc_dir agents_dest skills_dest skills_src global_skills profile_name agents_dir
   oc_dir="$(resolve_opencode_global_dir)"
@@ -222,38 +229,83 @@ install_opencode_project() {
   if [[ "$write_rules" == "1" ]]; then
     sync_profile_rules opencode "$profile_name" "$agents_dest" "$dry_run"
   fi
+
+  # Guard: if the project skills directory resolves (directly or through a
+  # symlink) to a global skills location that OpenCode also discovers, never
+  # bulk-clean/copy into it or reconcile the optional skill there — that
+  # would touch the global skills. OpenCode discovers skills in its global
+  # config dir plus the Claude-compatible ${HOME}/.claude and ${HOME}/.agents
+  # locations, so all three destinations are guarded and preview and live
+  # runs report the same skip. -ef is false when either path is missing, so
+  # this is safe pre-mkdir.
+  local aliased_to="" global_dest
+  for global_dest in "$global_skills" "${HOME}/.claude/skills" "${HOME}/.agents/skills"; do
+    if [[ "$skills_dest" -ef "$global_dest" ]]; then
+      aliased_to="$global_dest"
+      break
+    fi
+  done
+
   if [[ "$dry_run" == "1" ]]; then
-    info "  [dry-run] replace skills in ${skills_dest}/"
+    if [[ -n "$aliased_to" ]]; then
+      info "  skills: ${skills_dest} resolves to the global skills directory ${aliased_to}; leaving it untouched (project skills install skipped)"
+    else
+      info "  [dry-run] replace skills in ${skills_dest}/"
+      # Reconcile the optional git-task-tracker skill (reports the disposition).
+      # Pass the global skills locations so the helper's OpenCode namesake logic
+      # is exercised; they are only read, never modified.
+      reconcile_optional_skill "$with_git_task_tracker" "$skills_dest" opencode \
+        --global-destination "$global_skills" \
+        --global-destination "${HOME}/.claude/skills" \
+        --global-destination "${HOME}/.agents/skills" \
+        --dry-run
+    fi
     install_opencode_agents "$profile_name" "$agents_dir" 1
     return
   fi
 
-  mkdir -p "$skills_dest"
-  # Drop existing entries so switching full <-> lite leaves no stale skills.
-  local e
-  for e in "$skills_dest"/*; do
-    [[ -e "$e" || -L "$e" ]] || continue
-    rm -rf "$e"
-  done
-
-  local d name
-  for d in "$skills_src"/*/; do
-    [[ -d "$d" ]] || continue
-    name="$(basename "$d")"
-    if [[ -d "${global_skills}/${name}" ]]; then
-      if diff -rq "${d%/}" "${global_skills}/${name}" >/dev/null 2>&1; then
-        info "  skills: skipped '${name}' (identical copy already in ${global_skills}; duplicate names break OpenCode discovery)"
-      else
-        info "  skills: MISMATCH '${name}' in ${global_skills} differs from this profile's source — the global copy was left untouched and the project copy was skipped (duplicate names break OpenCode discovery)."
-        info "    If that global copy is cline-config-managed, re-run the global installer to refresh it; if it is your own personal skill, it shadows the project copy — rename or move the global copy, or use the inline/Solo fallback."
+  if [[ -n "$aliased_to" ]]; then
+    info "  skills: ${skills_dest} resolves to the global skills directory ${aliased_to}; leaving it untouched (project skills install skipped)"
+  else
+    mkdir -p "$skills_dest"
+    # Drop existing entries so switching full <-> lite leaves no stale skills,
+    # except git-task-tracker (reconciled separately below).
+    local e base
+    for e in "$skills_dest"/*; do
+      [[ -e "$e" || -L "$e" ]] || continue
+      base="$(basename "$e")"
+      if [[ "$base" == "git-task-tracker" ]]; then
+        continue
       fi
-      continue
-    fi
-    cp -a "$d" "${skills_dest}/"
-    info "  skills: copied ${name} -> ${skills_dest}/${name}"
-  done
+      rm -rf "$e"
+    done
 
-  warn_claude_compatible_collisions "$skills_src"
+    local d name
+    for d in "$skills_src"/*/; do
+      [[ -d "$d" ]] || continue
+      name="$(basename "$d")"
+      if [[ -d "${global_skills}/${name}" ]]; then
+        if diff -rq "${d%/}" "${global_skills}/${name}" >/dev/null 2>&1; then
+          info "  skills: skipped '${name}' (identical copy already in ${global_skills}; duplicate names break OpenCode discovery)"
+        else
+          info "  skills: MISMATCH '${name}' in ${global_skills} differs from this profile's source — the global copy was left untouched and the project copy was skipped (duplicate names break OpenCode discovery)."
+          info "    If that global copy is cline-config-managed, re-run the global installer to refresh it; if it is your own personal skill, it shadows the project copy — rename or move the global copy, or use the inline/Solo fallback."
+        fi
+        continue
+      fi
+      cp -a "$d" "${skills_dest}/"
+      info "  skills: copied ${name} -> ${skills_dest}/${name}"
+    done
+
+    # Reconcile the optional git-task-tracker skill; pass the global skills
+    # locations (never modified) so the helper's OpenCode namesake logic runs.
+    reconcile_optional_skill "$with_git_task_tracker" "$skills_dest" opencode \
+      --global-destination "$global_skills" \
+      --global-destination "${HOME}/.claude/skills" \
+      --global-destination "${HOME}/.agents/skills"
+
+    warn_claude_compatible_collisions "$skills_src"
+  fi
 
   install_opencode_agents "$profile_name" "$agents_dir" 0
 

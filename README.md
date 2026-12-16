@@ -118,6 +118,21 @@ Scripts detect **macOS** or **Linux** and install into the tools' user directori
 
 Cline gets `.clinerules/` + `.cline/`; OpenCode gets `.opencode/skills/` + `.opencode/agents/`; Cursor gets `.cursor/agents/`, game skills (full profile), and the shared design/pattern/reliability skills described below plus `subagent-model-routing`, `cli-subagent-progress-logging`, and `android-wireless-adb` (both profiles). Codex gets `.agents/skills/` + `.codex/agents/`; Claude Code gets `CLAUDE.md` + `.claude/rules/`, `.claude/skills/`, and `.claude/agents/`. Codex, OpenCode, and Hermes share the project `AGENTS.md`; one renderer updates it per install (Codex if enabled, otherwise Hermes if enabled, otherwise OpenCode). Project MCP settings go to `.codex/config.toml` and `.mcp.json`; Hermes MCP remains profile-scoped. Hermes skills install in its default or selected profile, even in project mode.
 
+### Optional skill: git-task-tracker (opt-in)
+
+The `git-task-tracker` skill ([`optional/git-task-tracker/`](optional/git-task-tracker/)) is not part of any profile. It installs only with `--with-git-task-tracker`:
+
+```bash
+./bin/install-full.sh --with-git-task-tracker                              # global (~/.cline/skills, ~/.cursor/skills, ~/.config/opencode/skills, ~/.agents/skills, ~/.claude/skills, ~/.hermes/skills/cline-config)
+./bin/install-full.sh --project /path/to/your-project --with-git-task-tracker  # project (.cline/skills, .cursor/skills, .opencode/skills, .agents/skills, .claude/skills; Hermes stays profile-scoped)
+```
+
+- The opt-in is **per invocation**, not persistent. Re-run without the flag and an installer-owned copy is removed instead (an absent or unmanaged copy is left alone). Add `-n`/`--dry-run` to preview the disposition without writing.
+- Installing is **not activation**. The skill declares `disable-model-invocation: true` and activates only when the user explicitly names the Git task tracking operation; hosts may ignore the frontmatter, so the named-request contract inside the skill is the real guard.
+- An existing same-name directory **not owned by the installer** (no `.cline-config-optional-managed` marker) is reported as a conflict and preserved — never overwritten or removed, on opt-in or opt-out.
+- Tool scope flags still apply: `--skip-codex`, `--skip-claude`, and `--skip-hermes` skip the tracker in those tools' directories too.
+- OpenCode keeps its [known duplicate rule](#opencode): a discoverable global namesake wins over the project copy, which is then not created; global copies are never modified by project reconciliation.
+
 ### How rule updates coexist with other installers
 
 - In global and project `AGENTS.md` and `CLAUDE.md`, cline-config appends a section between `<!-- cline-config:begin rules -->` and `<!-- cline-config:end rules -->`. Reinstalls replace that section in place. Put your own rules outside those markers. The old `--force` option is accepted for compatibility and no longer replaces the whole file.
