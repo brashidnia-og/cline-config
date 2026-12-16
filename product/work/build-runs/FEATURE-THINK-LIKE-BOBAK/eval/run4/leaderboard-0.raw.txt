@@ -1,0 +1,147 @@
+This is a direct match for calibration entry **C8** (`#infra #build-vs-buy` · S8 global leaderboard), which outranks the defaults. Bobak's confirmed pick was an **own hybrid**: game logic in the existing server + a cloud-managed database chosen by access pattern (he picked **Postgres** for native rank queries and advanced metrics), explicitly rejecting a second self-run service and a small-vendor protocol SDK. I'll build the decision around that precedent.
+
+```json
+{
+  "decision": "How should we build a global leaderboard (top scores, my rank, friends' ranks) for a Godot game with a small existing server, bursty/infrequent usage, ~5k daily players?",
+  "map": "Godot client (rank queries) ─▶ [existing Godot game server: auth + score submit + rank logic] ─▶ cloud-managed Postgres (scores, rank queries)\n  ⚠ score-submit contract (client↔server) · ⚠ rank-query latency (user-facing) · ⚠ data must outlive the engine",
+  "modifiers": [
+    {"slug": "infrequent-workload"},
+    {"slug": "long-lived-data"}
+  ],
+  "product_visible": true,
+  "options": [
+    {
+      "id": "A",
+      "name": "Own hybrid: logic in existing server + cloud-managed Postgres",
+      "door": "two-way",
+      "simplicity": 4,
+      "blast_radius": "Low · 1 server, 1 managed DB",
+      "effort": "M · 3-4 days",
+      "edges_touched": "server + Postgres + client rank calls",
+      "tradeoff": "one managed dependency; rank queries stay native and fast",
+      "claims": [
+        {"text": "rank queries native in Postgres", "dir": "pro", "tags": ["simpler"]},
+        {"text": "big cloud provider, trusted for managed infra", "dir": "pro", "tags": ["swappable"]},
+        {"text": "usage-priced, scale-to-zero for bursty load", "dir": "pro", "tags": ["operability"]},
+        {"text": "DB swappable behind server logic", "dir": "pro", "tags": ["reversible"]},
+        {"text": "one managed external dependency", "dir": "con", "tags": ["external-dependency"]},
+        {"text": "score data is long-lived, Postgres is portable", "dir": "pro", "tags": ["fits-pattern"]}
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Second self-run leaderboard service",
+      "door": "costly",
+      "simplicity": 2,
+      "blast_radius": "Med · new service + its own DB + deploy",
+      "effort": "L · 5-7 days",
+      "edges_touched": "new service + DB + server↔service protocol",
+      "tradeoff": "full control, but a second thing to run, monitor and deploy",
+      "claims": [
+        {"text": "no external dependency", "dir": "pro", "tags": ["simpler"]},
+        {"text": "second service to run, monitor, deploy", "dir": "con", "tags": ["operability"]},
+        {"text": "always-on cost for a bursty feature", "dir": "con", "tags": ["always-on-cost"]},
+        {"text": "new server↔service protocol to maintain", "dir": "con", "tags": ["more-code"]}
+      ]
+    },
+    {
+      "id": "C",
+      "name": "Small-vendor leaderboard SDK / hosted service",
+      "door": "one-way",
+      "simplicity": 3,
+      "blast_radius": "Med · SDK in client + vendor data",
+      "effort": "S · 1-2 days",
+      "edges_touched": "client SDK + vendor-hosted data",
+      "tradeoff": "fastest to ship, but a closed small-vendor dependency on a core feature",
+      "claims": [
+        {"text": "fastest to ship", "dir": "pro", "tags": ["effort"]},
+        {"text": "closed small-vendor SDK for a core capability", "dir": "con", "tags": ["closed-vendor"]},
+        {"text": "vendor-hosted data, hard to migrate", "dir": "con", "tags": ["lock-in"]},
+        {"text": "upgrades on the vendor's schedule", "dir": "con", "tags": ["upgrade-path"]}
+      ]
+    }
+  ],
+  "scenario": {
+    "title": "A player finishes a run, submits a score, and opens the leaderboard to see top 100, their rank, and friends' ranks",
+    "beats": [
+      {"beat": "Happy path: submit + rank", "outcomes": {"A": ["ok", "server writes, Postgres ranks"], "B": ["ok", "server calls 2nd service"], "C": ["ok", "SDK handles it"]}},
+      {"beat": "Tournament burst (10x load)", "outcomes": {"A": ["ok", "managed Postgres scales"], "B": ["warn", "self-run service must scale"], "C": ["ok", "vendor absorbs it"]}},
+      {"beat": "Idle week (near-zero traffic)", "outcomes": {"A": ["ok", "scale-to-zero, pay per use"], "B": ["fail", "pays around the clock"], "C": ["ok", "vendor billing"]}},
+      {"beat": "Vendor raises price / changes API in 12 mo", "outcomes": {"A": ["ok", "swap DB behind server logic"], "B": ["ok", "own it"], "C": ["fail", "locked to vendor"]}},
+      {"beat": "Roll back the leaderboard", "outcomes": {"A": ["ok", "drop DB, keep server"], "B": ["cost", "decommission a service"], "C": ["cost", "vendor data + SDK removal"]}}
+    ]
+  },
+  "recommendations": [
+    {
+      "option": "A",
+      "why": "▲4 swappable/reversible + ▲3 usage-priced scale-to-zero + ▲3 native rank queries; matches C8 precedent (Postgres chosen for rank queries + advanced metrics)",
+      "give_up": "one managed external dependency; must keep rank logic in the existing server, not a new one",
+      "exit_path": "swap Postgres for another managed DB behind the server's data layer; logic never leaves the existing server",
+      "flip_if": "rank queries prove too slow in Postgres at tournament scale, or a big provider's purpose-built leaderboard (e.g. Firebase) is verified to fit the access pattern"
+    },
+    {
+      "option": "B",
+      "when": "if the team refuses any external dependency and has ops capacity to run a second service",
+      "why": "full ownership, no vendor",
+      "give_up": "always-on cost + a second service to deploy/monitor for a bursty feature",
+      "exit_path": "collapse into the main server later",
+      "flip_if": "ops capacity exists and zero external dependency is a hard requirement"
+    }
+  ],
+  "next_step": "Stand up a cloud-managed Postgres (usage-priced, scale-to-zero), add a scores table + rank query (top 100, my rank, friends' ranks) behind the existing server, and wire one client rank call to verify latency",
+  "next_step_kind": "implement"
+}
+```
+
+**Map**
+```
+Godot client (rank queries) ─▶ [existing Godot game server: auth + score submit + rank logic] ─▶ cloud-managed Postgres (scores, rank queries)
+  ⚠ score-submit contract (client↔server) · ⚠ rank-query latency (user-facing) · ⚠ data must outlive the engine
+```
+
+**A. At a glance** (ranked)
+
+| # | Option | Door | Simplicity | Blast radius | Effort | Score |
+|---|--------|------|-----------|--------------|--------|-------|
+| 1 | A · Own hybrid (server + managed Postgres) | ↔ two-way | ●●●●○ | Low · 1 server, 1 managed DB | M · 3-4d | +13 −3 = **+10** |
+| 2 | B · Second self-run service | ⇢ costly | ●●○○○ | Med · new service + DB + protocol | L · 5-7d | +3 −8 = **−5** |
+| 3 | C · Small-vendor SDK / hosted | 🔒 one-way | ●●●○○ | Med · SDK + vendor data | S · 1-2d | +2 −12 = **−10** ⛔ |
+
+**Modifiers:** `infrequent-workload` (always-on-cost ▼2→▼3 on B) · `long-lived-data` (lock-in +1 on C)
+
+**B. Pros / cons**
+
+| Option | Pros (▲) | Cons (▼) | Key trade-off |
+|--------|----------|----------|---------------|
+| A | ▲4 swappable DB · ▲4 reversible · ▲3 usage-priced scale-to-zero · ▲3 native rank queries · ▲3 fits pattern | ▼3 external dependency | one managed dep for native, fast, portable rank queries |
+| B | ▲3 no external dep | ▼3 ops burden · ▼3 always-on cost · ▼2 new protocol | full control, but a second thing to run for bursty load |
+| C | ▲2 fastest to ship | ▼5 closed small-vendor SDK (gate) · ▼5 lock-in · ▼4 upgrade path | quick, but a closed vendor on a core feature |
+
+**C. Scenario walkthrough** — *player submits a score, opens leaderboard (top 100, my rank, friends' ranks)*
+
+| Beat | A | B | C |
+|------|---|---|---|
+| Happy path: submit + rank | ✅ server writes, Postgres ranks | ✅ server calls 2nd service | ✅ SDK handles it |
+| Tournament burst (10× load) | ✅ managed Postgres scales | ⚠️ self-run service must scale | ✅ vendor absorbs it |
+| Idle week (near-zero traffic) | ✅ scale-to-zero, pay per use | ❌ pays around the clock | ✅ vendor billing |
+| Vendor price/API change in 12 mo | ✅ swap DB behind server logic | ✅ own it | ❌ locked to vendor |
+| Roll back the leaderboard | ✅ drop DB, keep server | ⚠️ decommission a service | ⚠️ vendor data + SDK removal |
+
+**R1 — A · Own hybrid (existing server + cloud-managed Postgres)** (score +10, ↔ two-way)
+- **Why:** ▲4 swappable/reversible + ▲3 usage-priced scale-to-zero + ▲3 native rank queries. This is exactly C8: logic stays in the existing server, DB chosen by access pattern — Postgres for native rank queries and advanced metrics.
+- **Give up:** one managed external dependency; rank logic must live in the existing server, not a new one.
+- **Exit path:** swap Postgres for another managed DB behind the server's data layer; the game logic never leaves the existing server.
+- **Flip if:** rank queries prove too slow in Postgres at tournament scale, or a big provider's purpose-built leaderboard (e.g. Firebase) is verified to fit the access pattern.
+
+**R2 — B · Second self-run service** (score −5, ⇢ costly)
+- **When:** if the team refuses any external dependency and has ops capacity to run a second service.
+- **Why:** full ownership, no vendor.
+- **Give up:** always-on cost + a second service to deploy/monitor for a bursty feature.
+- **Exit path:** collapse into the main server later.
+- **Flip if:** ops capacity exists and zero external dependency is a hard requirement.
+
+**C is gated (⛔):** a closed small-vendor SDK on a core capability is a W5 con (AV4/AV10) — not viable without a mitigation.
+
+**Next step:** stand up a cloud-managed Postgres (usage-priced, scale-to-zero), add a scores table + rank query (top 100, my rank, friends' ranks) behind the existing server, and wire one client rank call to verify latency.
+
+**Verdict: Act on the next step only** — R1 is the top-ranked option and a two-way door, but the leaderboard is **product-visible** (players see it) and the exact rank-query latency is an unverified premise, so this is a spike/implementation step to run and report back, not a silent full build.

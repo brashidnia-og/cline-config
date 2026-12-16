@@ -62,7 +62,7 @@ FULL_SKILLS = {
     "define-task-requirements", "define-product-requirements",
     "build-from-requirements", "product-builder",
     "android-wireless-adb", "evidence-driven-research", "engineering-decision-analysis",
-    "agent-skill-evaluation", "explain-clearly",
+    "agent-skill-evaluation", "explain-clearly", "think-like-bobak",
 } | PATTERN_SKILLS | PSTACK_SKILLS
 LITE_SKILLS = {
     "change-planning", "checkpointed-analysis",
@@ -71,7 +71,7 @@ LITE_SKILLS = {
     "subagent-model-routing", "define-task-requirements",
     "define-product-requirements", "build-from-requirements", "product-builder",
     "android-wireless-adb", "evidence-driven-research", "engineering-decision-analysis",
-    "agent-skill-evaluation", "explain-clearly",
+    "agent-skill-evaluation", "explain-clearly", "think-like-bobak",
 } | PATTERN_SKILLS | PSTACK_SKILLS
 FULL_AGENTS = [
     "explore", "general", "planner", "architecture-reviewer",
@@ -90,7 +90,7 @@ SHARED_SKILLS = [
     "define-task-requirements", "define-product-requirements",
     "build-from-requirements", "product-builder",
     "evidence-driven-research", "engineering-decision-analysis",
-    "agent-skill-evaluation", "explain-clearly", "android-wireless-adb",
+    "agent-skill-evaluation", "explain-clearly", "android-wireless-adb", "think-like-bobak",
     *sorted(PATTERN_SKILLS),
     *sorted(PSTACK_SKILLS),
 ]
@@ -189,8 +189,8 @@ class SourceTreeTests(unittest.TestCase):
                          {p.name for p in full_tree.iterdir() if (p / "SKILL.md").is_file()})
         self.assertEqual(LITE_SKILLS,
                          {p.name for p in lite_tree.iterdir() if (p / "SKILL.md").is_file()})
-        self.assertEqual(53, len(FULL_SKILLS))
-        self.assertEqual(36, len(LITE_SKILLS))
+        self.assertEqual(54, len(FULL_SKILLS))
+        self.assertEqual(37, len(LITE_SKILLS))
 
     def test_hermes_game_skill_evaluations_and_references(self):
         # Fixtures document candidate behaviors, not measured model improvements.
@@ -565,14 +565,14 @@ class ShellRendererTests(unittest.TestCase):
         self.assertIn(AGENT_MARKER, arch_text)
 
         oc_skills = self.home / "occonfig" / "skills"
-        self.assertEqual(53, len([p for p in oc_skills.iterdir() if p.is_dir()]))
+        self.assertEqual(54, len([p for p in oc_skills.iterdir() if p.is_dir()]))
         self.assertTrue((oc_skills / "design-for-change" / "references" / "design-handoff.md").is_file())
         self.assertTrue((self.home / ".cline" / "skills" / "polymorphism-and-strategy" / "SKILL.md").is_file())
 
         cursor_skills = self.home / ".cursor" / "skills"
         managed = [p for p in cursor_skills.iterdir()
                    if p.is_dir() and (p / SKILL_DIR_MARKER).is_file()]
-        self.assertEqual(45, len(managed), "full Cursor = 10 full-only + 35 shared skills")
+        self.assertEqual(46, len(managed), "full Cursor = 10 full-only + 36 shared skills")
         for name in PSTACK_SKILLS | {"checkpointed-analysis", "persistent-analysis-store", "architecture-review", "bugbot-review", "optimization-review", "test-engineering"}:
             self.assertTrue((cursor_skills / name / "SKILL.md").is_file(), name)
         for name in ("change-planning", "design-for-change", "polymorphism-and-strategy",
@@ -612,12 +612,12 @@ class ShellRendererTests(unittest.TestCase):
         oc_agents = self.home / "occonfig" / "agents"
         self.assertEqual(8, len(list(oc_agents.glob("*.md"))))
         self.assertFalse((oc_agents / "architecture-reviewer.md").exists())
-        self.assertEqual(36, len([p for p in (self.home / "occonfig" / "skills").iterdir() if p.is_dir()]))
+        self.assertEqual(37, len([p for p in (self.home / "occonfig" / "skills").iterdir() if p.is_dir()]))
 
         cursor_skills = self.home / ".cursor" / "skills"
         managed = [p.name for p in cursor_skills.iterdir()
                    if p.is_dir() and (p / SKILL_DIR_MARKER).is_file()]
-        self.assertEqual(35, len(managed), "lite keeps exactly the shared Cursor skills")
+        self.assertEqual(36, len(managed), "lite keeps exactly the shared Cursor skills")
         for name in PSTACK_SKILLS | {"checkpointed-analysis", "persistent-analysis-store"}:
             self.assertIn(name, managed)
         for name in ("architecture-review", "bugbot-review", "optimization-review", "test-engineering"):
@@ -661,6 +661,7 @@ class ShellRendererTests(unittest.TestCase):
         (personal_other / "SKILL.md").write_text("personal other\n")
 
         result = self.run_installer("full", "--skip-mcp")
+        self.assertTrue((skills / "think-like-bobak" / SKILL_DIR_MARKER).is_file())
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertEqual("personal design-for-change\n",
                          (personal_design / "SKILL.md").read_text(),
@@ -686,6 +687,7 @@ class ShellRendererTests(unittest.TestCase):
         self.assertTrue(personal_other.exists(), "unrelated personal skill must survive cleanup")
         self.assertFalse((skills / "polymorphism-and-strategy").exists())
         self.assertFalse((skills / "subagent-model-routing").exists())
+        self.assertFalse((skills / "think-like-bobak").exists(), "managed think-like-bobak must be cleaned up")
         for name in PSTACK_SKILLS | {"architecture-review", "bugbot-review", "test-engineering"}:
             self.assertFalse((skills / name).exists(), name)
         self.assertTrue((skills / "cli-subagent-progress-logging").exists(),
@@ -720,6 +722,19 @@ class ShellRendererTests(unittest.TestCase):
         self.assertEqual(0, cleanup.returncode, cleanup.stdout + cleanup.stderr)
         self.assertEqual("personal state machine skill\n",
                          (destinations[0] / "state-machine-design" / "SKILL.md").read_text())
+
+    def test_personal_think_like_bobak_survives_cursor_install_and_cleanup(self):
+        personal = self.home / ".cursor" / "skills" / "think-like-bobak"
+        personal.mkdir(parents=True)
+        (personal / "SKILL.md").write_text("my own think-like-bobak\n")
+        result = self.run_installer("full", "--skip-mcp")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        cleanup = subprocess.run(
+            ["bash", str(ROOT / "bin" / "cursor-shared-skill-cleanup.sh"), str(personal.parent)],
+            env=self.env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(0, cleanup.returncode, cleanup.stdout + cleanup.stderr)
+        self.assertEqual("my own think-like-bobak\n", (personal / "SKILL.md").read_text())
+        self.assertFalse((personal / SKILL_DIR_MARKER).exists())
 
     def test_rules_install_keeps_external_rules_and_updates_selected_profile(self):
         agents = self.home / "occonfig" / "AGENTS.md"

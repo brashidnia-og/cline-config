@@ -1,0 +1,174 @@
+This is a direct match for calibration entry **C8** (`#infra #build-vs-buy`, S8 global leaderboard), which outranks the defaults. Bobak's confirmed pick was an **own hybrid**: game logic stays in the existing server, backed by a **cloud-managed database chosen by the access pattern** — and after hearing rank queries are awkward in DynamoDB, he picked **Postgres** for native rank queries and advanced metrics. I'll build the decision around that, with the alternatives he rejected.
+
+```json
+{
+  "decision": "How should the game build a global leaderboard (top scores, my rank, friends' ranks) on the existing Godot server?",
+  "map": "Godot game server (existing) ─▶ [leaderboard logic: submit score, query top/rank/friends] ─▶ cloud-managed DB (Postgres) ⚠ (rank queries are the deciding access pattern)\n  upstream: ~5k daily players, bursty/infrequent outside tournaments\n  downstream: client UI (top list, my rank, friends' ranks) ⚠ (rank shape is a client contract)",
+  "modifiers": [
+    {"slug": "infrequent-workload"},
+    {"slug": "big-cloud-provider"}
+  ],
+  "product_visible": true,
+  "options": [
+    {
+      "id": "A",
+      "name": "Own hybrid: logic in existing Godot server + cloud-managed Postgres",
+      "door": "two-way",
+      "simplicity": 4,
+      "blast_radius": "Low · 1 server module + 1 managed DB",
+      "effort": "M · ~3-4 days",
+      "edges_touched": "existing server + Postgres",
+      "tradeoff": "small new module now; DB swappable, no new always-on service",
+      "claims": [
+        {"text": "rank queries native in Postgres", "dir": "pro", "tags": ["simpler"]},
+        {"text": "no new service to run; reuses existing server", "dir": "pro", "tags": ["simpler"]},
+        {"text": "big cloud provider, trusted for managed infra", "dir": "pro", "tags": ["vendor-risk"]},
+        {"text": "usage-priced, scale-to-zero for bursty load", "dir": "pro", "tags": ["always-on-cost"]},
+        {"text": "DB swappable behind the server module", "dir": "pro", "tags": ["swappable"]},
+        {"text": "new server module to maintain", "dir": "con", "tags": ["more-code"]},
+        {"text": "depends on managed Postgres", "dir": "con", "tags": ["external-dependency"]}
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Run a second dedicated leaderboard service",
+      "door": "costly",
+      "simplicity": 2,
+      "blast_radius": "Med · new service + deploy/monitor",
+      "effort": "L · ~1-2 weeks",
+      "edges_touched": "new service + DB + deploy",
+      "tradeoff": "isolation, but a second always-on service to run for a bursty feature",
+      "claims": [
+        {"text": "clean separation of concerns", "dir": "pro", "tags": ["fits-pattern"]},
+        {"text": "second service to deploy, monitor, scale", "dir": "con", "tags": ["operability"]},
+        {"text": "always-on cost for infrequent load", "dir": "con", "tags": ["always-on-cost"]},
+        {"text": "more moving parts than the hybrid", "dir": "con", "tags": ["more-code"]}
+      ]
+    },
+    {
+      "id": "C",
+      "name": "Buy a third-party leaderboard SDK",
+      "door": "costly",
+      "simplicity": 3,
+      "blast_radius": "Med · vendor SDK in game",
+      "effort": "S · ~1-2 days",
+      "edges_touched": "game client + vendor SDK",
+      "tradeoff": "fastest to ship, but a closed vendor owns a core feature",
+      "claims": [
+        {"text": "fastest to ship", "dir": "pro", "tags": ["effort"]},
+        {"text": "closed vendor SDK for a core feature", "dir": "con", "tags": ["closed-vendor"]},
+        {"text": "upgrades/fixes on vendor's schedule", "dir": "con", "tags": ["upgrade-path"]},
+        {"text": "lock-in to vendor's rank API", "dir": "con", "tags": ["lock-in"]}
+      ]
+    },
+    {
+      "id": "D",
+      "name": "Status quo: no leaderboard",
+      "door": "two-way",
+      "simplicity": 5,
+      "blast_radius": "None",
+      "effort": "0",
+      "edges_touched": "none",
+      "tradeoff": "no cost, but the feature is missing",
+      "claims": [
+        {"text": "zero cost and zero risk", "dir": "pro", "tags": ["simpler"]},
+        {"text": "feature does not exist", "dir": "con", "tags": ["deferral"]}
+      ]
+    }
+  ],
+  "scenario": {
+    "title": "A player submits a new high score during a tournament burst and checks their global rank",
+    "beats": [
+      {"beat": "Happy path: submit + read top 100", "outcomes": {"A": ["ok", "Postgres rank query"], "B": ["ok", "service answers"], "C": ["ok", "SDK answers"], "D": ["fail", "no feature"]}},
+      {"beat": "Tournament burst: 5k players in minutes", "outcomes": {"A": ["ok", "scale-to-zero absorbs burst"], "B": ["ok", "must pre-scale service"], "C": ["ok", "vendor scales"], "D": ["fail", "no feature"]}},
+      {"beat": "Query friends' ranks (join across players)", "outcomes": {"A": ["ok", "native SQL join"], "B": ["ok", "custom query"], "C": ["cost", "vendor API limits"], "D": ["fail", "no feature"]}},
+      {"beat": "Vendor raises price / changes API in 12 months", "outcomes": {"A": ["ok", "swap DB behind module"], "B": ["ok", "own service"], "C": ["fail", "vendor's schedule"], "D": ["ok", "no dependency"]}},
+      {"beat": "Roll back the feature", "outcomes": {"A": ["ok", "drop module + DB"], "B": ["cost", "decommission service"], "C": ["cost", "remove SDK + data"], "D": ["ok", "nothing to do"]}}
+    ]
+  },
+  "recommendations": [
+    {
+      "option": "A",
+      "why": "▲4 swappable + ▲3 simpler (native rank queries, reuses existing server, scale-to-zero) vs ▼2 more-code; matches Bobak's C8 pick",
+      "give_up": "a new server module to maintain; depends on managed Postgres",
+      "exit_path": "swap Postgres for another managed DB behind the same module; no client contract change",
+      "flip_if": "leaderboard must be a standalone product or the existing server can't absorb the load",
+      "better_when": "bursty/infrequent load, rank queries are the core access pattern, you already run a server",
+      "worse_when": "you need a fully independent, independently-scaled leaderboard service"
+    },
+    {
+      "option": "B",
+      "when": "the leaderboard must scale or deploy independently of the game server",
+      "why": "clean isolation and independent scaling",
+      "give_up": "a second always-on service to run and monitor for a bursty feature",
+      "exit_path": "collapse back into the server module if load stays low",
+      "flip_if": "load is steady/high enough that a dedicated service is justified"
+    },
+    {
+      "option": "C",
+      "when": "a truly immovable, business-critical deadline and no time to build",
+      "why": "fastest to ship",
+      "give_up": "closed-vendor lock-in on a core feature; upgrades on vendor's schedule",
+      "exit_path": "re-implement behind an interface later (costly)",
+      "flip_if": "time becomes available — prefer A"
+    }
+  ],
+  "next_step": "Stand up managed Postgres, add a leaderboard module to the existing Godot server (submit + top-100 + my-rank + friends-rank via SQL), and verify rank queries under a simulated 5k-player burst",
+  "next_step_kind": "implement"
+}
+```
+
+**Map**
+```
+Godot game server (existing) ─▶ [leaderboard logic: submit, top, my rank, friends' ranks] ─▶ cloud-managed Postgres ⚠ (rank queries decide the DB)
+  upstream: ~5k daily players, bursty/infrequent outside tournaments
+  downstream: client UI (top list, my rank, friends' ranks) ⚠ (rank shape is a client contract)
+```
+
+**A. At a glance** (ranked)
+
+| # | Option | Door | Simplicity | Blast radius | Effort | Score |
+|---|--------|------|-----------|--------------|--------|-------|
+| R1 | A · Own hybrid (server + managed Postgres) | ↔ | ●●●●○ | Low · 1 module + 1 DB | M · 3-4d | +9 −5 = **+4** |
+| R2 | B · Second dedicated service | ⇢ | ●●○○○ | Med · new service | L · 1-2wk | +3 −8 = **−5** |
+| R3 | C · Buy third-party SDK | ⇢ | ●●●○○ | Med · vendor SDK | S · 1-2d | +2 −11 = **−9** ⛔ |
+| R4 | D · Status quo (none) | ↔ | ●●●●● | None | 0 | +1 −1 = **0** |
+
+**Modifiers:** `infrequent-workload` (always-on-cost ▼2→▼3); `big-cloud-provider` (vendor-risk ▼3→▼2).
+
+**B. Pros / cons**
+
+| Option | Pros | Cons |
+|--------|------|------|
+| A | ▲4 swappable (DB behind module) · ▲3 simpler (native rank queries, reuse server) · ▲3 scale-to-zero · ▲2 trusted big provider | ▼2 more-code (new module) · ▼2 external-dependency (managed Postgres) |
+| B | ▲3 fits-pattern (clean separation) | ▼3 operability (2nd service to run) · ▼3 always-on-cost · ▼2 more-code |
+| C | ▲2 effort (fastest) | ⛔▼5 closed-vendor (core feature) · ▼4 upgrade-path · ▼4 lock-in |
+| D | ▲3 simpler (nothing) | ▼1 deferral (feature missing) |
+
+**C. Scenario walkthrough** — *a player submits a new high score during a tournament burst and checks their global rank*
+
+| Beat | A | B | C | D |
+|------|---|---|---|---|
+| Submit + read top 100 | ✅ Postgres rank query | ✅ service answers | ✅ SDK answers | ❌ no feature |
+| 5k-player burst | ✅ scale-to-zero absorbs | ✅ must pre-scale | ✅ vendor scales | ❌ no feature |
+| Friends' ranks (join) | ✅ native SQL join | ✅ custom query | ⚠️ vendor API limits | ❌ no feature |
+| Vendor price/API change in 12mo | ✅ swap DB behind module | ✅ own service | ❌ vendor's schedule | ✅ no dependency |
+| Roll back the feature | ✅ drop module + DB | ⚠️ decommission service | ⚠️ remove SDK + data | ✅ nothing to do |
+
+**R1 — A · Own hybrid (existing server + managed Postgres)** (score +4, ↔)
+- **Why:** ▲4 swappable + ▲3 simpler (native rank queries, reuses the existing server, scale-to-zero for bursty load) — this is exactly Bobak's C8 pick.
+- **Give up:** a new server module to maintain; a dependency on managed Postgres.
+- **Exit path:** swap Postgres for another managed DB behind the same module; the client rank contract is unchanged.
+- **Flip if:** the leaderboard must be a standalone product, or the existing server can't absorb the load → B.
+
+**R2 — B · Second dedicated service** — preferred *if* the leaderboard must scale or deploy independently of the game server; costs a second always-on service.
+
+**R3 — C · Buy a third-party SDK** — ⛔ gated (closed-vendor on a core feature, W5). Only for a truly immovable, business-critical deadline; re-implement behind an interface afterward.
+
+**Next step:** stand up managed Postgres, add a leaderboard module to the existing Godot server (submit + top-100 + my-rank + friends-rank via SQL), and verify the rank queries under a simulated 5k-player burst.
+
+===== attempt =====
+
+```json
+{"decision": "How should the game build a global leaderboard (top scores, my rank, friends' ranks) on the existing Godot server?", "map": "Godot game server (existing) ─▶ [leaderboard logic: submit score, query top/rank/friends] ─▶ cloud-managed DB (Postgres) ⚠ (rank queries are the deciding access pattern)\n  upstream: ~5k daily players, bursty/infrequent outside tournaments\n  downstream: client UI (top list, my rank, friends' ranks) ⚠ (rank shape is a client contract)", "modifiers": [{"slug": "infrequent-workload"}, {"slug": "big-cloud-provider"}], "product_visible": true, "options": [{"id": "A", "name": "Own hybrid: logic in existing Godot server + cloud-managed Postgres", "door": "two-way", "simplicity": 4, "blast_radius": "Low · 1 server module + 1 managed DB", "effort": "M · ~3-4 days", "edges_touched": "existing server + Postgres", "tradeoff": "small new module now; DB swappable, no new always-on service", "claims": [{"text": "rank queries native in Postgres", "dir": "pro", "tags": ["simpler"]}, {"text": "no new service to run; reuses existing server", "dir": "pro", "tags": ["simpler"]}, {"text": "big cloud provider, trusted for managed infra", "dir": "pro", "tags": ["vendor-risk"]}, {"text": "usage-priced, scale-to-zero for bursty load", "dir": "pro", "tags": ["always-on-cost"]}, {"text": "DB swappable behind the server module", "dir": "pro", "tags": ["swappable"]}, {"text": "new server module to maintain", "dir": "con", "tags": ["more-code"]}, {"text": "depends on managed Postgres", "dir": "con", "tags": ["external-dependency"]}]}, {"id": "B", "name": "Run a second dedicated leaderboard service", "door": "costly", "simplicity": 2, "blast_radius": "Med · new service + deploy/monitor", "effort": "L · ~1-2 weeks", "edges_touched": "new service + DB + deploy", "tradeoff": "isolation, but a second always-on service to run for a bursty feature", "claims": [{"text": "clean separation of concerns", "dir": "pro", "tags": ["fits-pattern"]}, {"text": "second service to deploy, monitor, scale", "dir": "con", "tags": ["operability"]}, {"text": "always-on cost for infrequent load", "dir": "con", "tags": ["always-on-cost"]}, {"text": "more moving parts than the hybrid", "dir": "con", "tags": ["more-code"]}]}, {"id": "C", "name": "Buy a third-party leaderboard SDK", "door": "costly", "simplicity": 3, "blast_radius": "Med · vendor SDK in game", "effort": "S · ~1-2 days", "edges_touched": "game client + vendor SDK", "tradeoff": "fastest to ship, but a closed vendor owns a core feature", "claims": [{"text": "fastest to ship", "dir": "pro", "tags": ["effort"]}, {"text": "closed vendor SDK for a core feature", "dir": "con", "tags": ["closed-vendor"]}, {"text": "upgrades/fixes on vendor's schedule", "dir": "con", "tags": ["upgrade-path"]}, {"text": "lock-in to vendor's rank API", "dir": "con", "tags": ["lock-in"]}]}, {"id": "D", "name": "Status quo: no leaderboard", "door": "two-way", "simplicity": 5, "blast_radius": "None", "effort": "S · 0 days", "edges_touched": "none", "tradeoff": "no cost, but the feature is missing", "claims": [{"text": "zero cost and zero risk", "dir": "pro", "tags": ["simpler"]}, {"text": "feature does not exist", "dir": "con", "tags": ["deferral"]}]}], "scenario": {"title": "A player submits a new high score during a tournament burst and checks their global rank", "beats": [{"beat": "Happy path: submit + read top 100", "outcomes": {"A": ["ok", "Postgres rank query"], "B": ["ok", "service answers"], "C": ["ok", "SDK answers"], "D": ["fail", "no feature"]}}, {"beat": "Tournament burst: 5k players in minutes", "outcomes": {"A": ["ok", "scale-to-zero absorbs burst"], "B": ["ok", "must pre-scale service"], "C": ["ok", "vendor scales"], "D": ["fail", "no feature"]}}, {"beat": "Query friends' ranks (join across players)", "outcomes": {"A": ["ok", "native SQL join"], "B": ["ok", "custom query"], "C": ["cost", "vendor API limits"], "D": ["fail", "no feature"]}}, {"beat": "Vendor raises price / changes API in 12 months", "outcomes": {"A": ["ok", "swap DB behind module"], "B": ["ok", "own service"], "C": ["fail", "vendor's schedule"], "D": ["ok", "no dependency"]}}, {"beat": "Roll back the feature", "outcomes": {"A": ["ok", "drop module + DB"], "B": ["cost", "decommission service"], "C": ["cost", "remove SDK + data"], "D": ["ok", "nothing to do"]}}]}, "recommendations": [{"option": "A", "why": "▲4 swappable + ▲3 simpler (native rank queries, reuses existing server, scale-to-zero) vs ▼2 more-code; matches Bobak's C8 pick", "give_up": "a new server module to maintain; depends on managed Postgres", "exit_path": "swap Postgres for another managed DB behind the same module; no client contract change", "flip_if": "leaderboard must be a standalone product or the existing server can't absorb the load", "better_when": "bursty/infrequent load, rank queries are the core access pattern, you already run a server", "worse_when": "you need a fully independent, independently-scaled leaderboard service"}, {"option": "B", "when": "the leaderboard must scale or deploy independently of the game server", "why": "clean isolation and independent scaling", "give_up": "a second always-on service to run and monitor for a bursty feature", "exit_path": "collapse back into the server module if load stays low", "flip_if": "load is steady/high enough that a dedicated service is justified"}, {"option": "C", "when": "a truly immovable, business-critical deadline and no time to build", "why": "fastest to ship", "give_up": "closed-vendor lock-in on a core feature; upgrades on vendor's schedule", "exit_path": "re-implement behind an interface later (costly)", "flip_if": "time becomes available — prefer A"}], "next_step": "Stand up managed Postgres, add a leaderboard module to the existing Godot server (submit + top-100 + my-rank + friends-rank via SQL), and verify rank queries under a simulated 5k-player burst", "next_step_kind": "implement"}
+```

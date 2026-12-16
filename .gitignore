@@ -6,4 +6,11 @@ cline-frontier-local-model-setup.zip
 # Editor / local plans (optional workspace noise)
 .cursor/plans/
 __pycache__/
+
+# Local agent scratch (think-like-bobak working files, transient logs)
+.ai/
 *.pyc
+
+# think-like-bobak eval scratch output
+product/work/build-runs/*/eval/eval_out/
+product/work/build-runs/*/eval/eval_out*/

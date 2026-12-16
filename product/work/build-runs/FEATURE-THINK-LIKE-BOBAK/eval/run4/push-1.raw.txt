@@ -1,0 +1,226 @@
+```json
+{
+  "decision": "How should the Godot mobile game (Android + iOS) integrate push notifications for match invites and daily-reward reminders?",
+  "map": "match.gd (friend started match), daily_reward.gd (daily reminder) ─▶ [push request] ─▶ FCM (Android) / APNs (iOS) via Godot plugin\n                                                                 └─▶ device token → backend (stores token, sends via FCM/APNs) ⚠ (token is a contract; device OS is a platform difference)",
+  "modifiers": [
+    {"slug": "peripheral-feature", "options": ["A", "B", "C"]},
+    {"slug": "small-data", "options": ["A", "B", "C"]}
+  ],
+  "product_visible": true,
+  "options": [
+    {
+      "id": "A",
+      "name": "Call the Godot FCM/APNs plugin directly from gameplay code",
+      "door": "costly",
+      "simplicity": 5,
+      "blast_radius": "Med · 2 call sites + plugin",
+      "effort": "S · ~1 day",
+      "edges_touched": "2 call sites + plugin + token storage",
+      "tradeoff": "fastest now; plugin API leaks into gameplay and every provider change touches call sites",
+      "claims": [
+        {"text": "nothing new to learn", "dir": "pro", "tags": ["simpler"]},
+        {"text": "FCM/APNs plugin API leaks into gameplay code", "dir": "con", "tags": ["external-dependency"]},
+        {"text": "2 call sites to edit on a provider change", "dir": "con", "tags": ["lock-in"]}
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Push interface (request + token) + FCM/APNs implementation",
+      "door": "two-way",
+      "simplicity": 4,
+      "blast_radius": "Low · 1 interface, 1 impl class",
+      "effort": "S · ~1-2 days",
+      "edges_touched": "2 call sites → 1 interface; token stored behind interface",
+      "tradeoff": "~50 LOC now for a one-file provider switch and clean token handling",
+      "claims": [
+        {"text": "provider swappable in one file", "dir": "pro", "tags": ["swappable"]},
+        {"text": "one new concept (PushService)", "dir": "pro", "w": 2},
+        {"text": "~50 LOC wrapper", "dir": "con", "tags": ["more-code"]},
+        {"text": "depends on FCM/APNs, behind the adapter", "dir": "con", "tags": ["external-dependency"]}
+      ]
+    },
+    {
+      "id": "C",
+      "name": "No-op stub behind the interface (no real push yet)",
+      "door": "two-way",
+      "simplicity": 5,
+      "blast_radius": "Low · 1 interface, stub impl",
+      "effort": "XS · ~2h",
+      "edges_touched": "2 call sites → 1 interface; no device token, no backend",
+      "tradeoff": "ships the seam now, defers the actual notification delivery",
+      "claims": [
+        {"text": "seam in place, zero vendor dependency now", "dir": "pro", "tags": ["swappable"]},
+        {"text": "no real notifications until impl added", "dir": "con", "tags": ["deferral"]},
+        {"text": "no device token / backend wiring yet", "dir": "con", "w": 2}
+      ]
+    }
+  ],
+  "scenario": {
+    "title": "A player's friend starts a match; the game should push 'your friend started a match'",
+    "beats": [
+      {"beat": "Happy path (friend starts match)", "outcomes": {"A": ["ok", "plugin sends FCM/APNs"], "B": ["ok", "impl sends FCM/APNs"], "C": ["fail", "no-op, no notification"]}},
+      {"beat": "Device token rotates (OS reinstall)", "outcomes": {"A": ["cost", "token logic in call site"], "B": ["ok", "token handled in impl"], "C": ["fail", "no token at all"]}},
+      {"beat": "Switch FCM to a different provider in 12 months", "outcomes": {"A": ["fail", "edit 2 call sites"], "B": ["ok", "new impl class + 1 line"], "C": ["ok", "new impl class + 1 line"]}},
+      {"beat": "Add a second notification type (daily reward)", "outcomes": {"A": ["cost", "new call site + plugin"], "B": ["ok", "one more interface call"], "C": ["ok", "one more interface call"]}},
+      {"beat": "Roll back the push change", "outcomes": {"A": ["cost", "revert 2 sites"], "B": ["ok", "revert 1 class + 2 calls"], "C": ["ok", "revert 1 stub"]}}
+    ]
+  },
+  "recommendations": [
+    {
+      "option": "B",
+      "why": "▲4 provider swappable + clean token handling for ▼2 code; simplest two-way door, matches CP1/CP9",
+      "give_up": "~50 LOC wrapper and one new concept (PushService)",
+      "exit_path": "swap the impl class for another provider, or drop to a no-op stub, without touching call sites",
+      "flip_if": "a second unrelated system must react to the same push events (then consider a bus, C-style fan-out)",
+      "better_when": "one capability (push) with a swappable provider and a peripheral feature behind an interface",
+      "worse_when": "many systems react to the same event, or the deadline is immovable and business-critical"
+    },
+    {
+      "option": "C",
+      "when": "you want the seam in place now but no real delivery yet (e.g. backend not ready)",
+      "why": "ships the interface with zero vendor dependency, defers delivery",
+      "give_up": "no actual notifications until the real impl is added",
+      "exit_path": "add the FCM/APNs impl class behind the same interface",
+      "flip_if": "notifications are needed for the release, not just the seam"
+    }
+  ],
+  "next_step": "Add a PushService interface (request(type, payload) + register_token()) and an FCM/APNs impl class; wire the 2 call sites (match.gd, daily_reward.gd) to the interface and verify a test notification on one device",
+  "next_step_kind": "implement"
+}
+```
+
+===== attempt =====
+
+```json
+{"decision": "How should the Godot mobile game (Android + iOS) integrate push notifications for match invites and daily-reward reminders?", "map": "match.gd (friend started match), daily_reward.gd (daily reminder) ─▶ [push request] ─▶ FCM (Android) / APNs (iOS) via Godot plugin\n                                                                 └─▶ device token → backend (stores token, sends via FCM/APNs) ⚠ (token is a contract; device OS is a platform difference)", "modifiers": [{"slug": "peripheral-feature", "options": ["A", "B", "C"]}, {"slug": "small-data", "options": ["A", "B", "C"]}], "product_visible": true, "options": [{"id": "A", "name": "Call the Godot FCM/APNs plugin directly from gameplay code", "door": "costly", "simplicity": 5, "blast_radius": "Med · 2 call sites + plugin", "effort": "S · ~1 day", "edges_touched": "2 call sites + plugin + token storage", "tradeoff": "fastest now; plugin API leaks into gameplay and every provider change touches call sites", "claims": [{"text": "nothing new to learn", "dir": "pro", "tags": ["simpler"]}, {"text": "FCM/APNs plugin API leaks into gameplay code", "dir": "con", "tags": ["external-dependency"]}, {"text": "2 call sites to edit on a provider change", "dir": "con", "tags": ["lock-in"]}]}, {"id": "B", "name": "Push interface (request + token) + FCM/APNs implementation", "door": "two-way", "simplicity": 4, "blast_radius": "Low · 1 interface, 1 impl class", "effort": "S · ~1-2 days", "edges_touched": "2 call sites → 1 interface; token stored behind interface", "tradeoff": "~50 LOC now for a one-file provider switch and clean token handling", "claims": [{"text": "provider swappable in one file", "dir": "pro", "tags": ["swappable"]}, {"text": "one new concept (PushService)", "dir": "pro", "w": 2}, {"text": "~50 LOC wrapper", "dir": "con", "tags": ["more-code"]}, {"text": "depends on FCM/APNs, behind the adapter", "dir": "con", "tags": ["external-dependency"]}]}, {"id": "C", "name": "No-op stub behind the interface (no real push yet)", "door": "two-way", "simplicity": 5, "blast_radius": "Low · 1 interface, stub impl", "effort": "S · ~2h", "edges_touched": "2 call sites → 1 interface; no device token, no backend", "tradeoff": "ships the seam now, defers the actual notification delivery", "claims": [{"text": "seam in place, zero vendor dependency now", "dir": "pro", "tags": ["swappable"]}, {"text": "no real notifications until impl added", "dir": "con", "tags": ["deferral"]}, {"text": "no device token / backend wiring yet", "dir": "con", "w": 2}]}], "scenario": {"title": "A player's friend starts a match; the game should push 'your friend started a match'", "beats": [{"beat": "Happy path (friend starts match)", "outcomes": {"A": ["ok", "plugin sends FCM/APNs"], "B": ["ok", "impl sends FCM/APNs"], "C": ["fail", "no-op, no notification"]}}, {"beat": "Device token rotates (OS reinstall)", "outcomes": {"A": ["cost", "token logic in call site"], "B": ["ok", "token handled in impl"], "C": ["fail", "no token at all"]}}, {"beat": "Switch FCM to a different provider in 12 months", "outcomes": {"A": ["fail", "edit 2 call sites"], "B": ["ok", "new impl class + 1 line"], "C": ["ok", "new impl class + 1 line"]}}, {"beat": "Add a second notification type (daily reward)", "outcomes": {"A": ["cost", "new call site + plugin"], "B": ["ok", "one more interface call"], "C": ["ok", "one more interface call"]}}, {"beat": "Roll back the push change", "outcomes": {"A": ["cost", "revert 2 sites"], "B": ["ok", "revert 1 class + 2 calls"], "C": ["ok", "revert 1 stub"]}}], "recommendations": [{"option": "B", "why": "▲4 provider swappable + clean token handling for ▼2 code; simplest two-way door, matches CP1/CP9", "give_up": "~50 LOC wrapper and one new concept (PushService)", "exit_path": "swap the impl class for another provider, or drop to a no-op stub, without touching call sites", "flip_if": "a second unrelated system must react to the same push events (then consider a bus, C-style fan-out)", "better_when": "one capability (push) with a swappable provider and a peripheral feature behind an interface", "worse_when": "many systems react to the same event, or the deadline is immovable and business-critical"}, {"option": "C", "when": "you want the seam in place now but no real delivery yet (e.g. backend not ready)", "why": "ships the interface with zero vendor dependency, defers delivery", "give_up": "no actual notifications until the real impl is added", "exit_path": "add the FCM/APNs impl class behind the same interface", "flip_if": "notifications are needed for the release, not just the seam"}], "next_step": "Add a PushService interface (request(type, payload) + register_token()) and an FCM/APNs impl class; wire the 2 call sites (match.gd, daily_reward.gd) to the interface and verify a test notification on one device", "next_step_kind": "implement"}
+```
+
+===== attempt =====
+
+The previous JSON was malformed because the `scenario` object was not closed before the `recommendations` array began. Here is the corrected JSON with the proper structure.
+
+```json
+{
+  "decision": "How should the Godot mobile game (Android + iOS) integrate push notifications for match invites and daily-reward reminders?",
+  "map": "match.gd (friend started match), daily_reward.gd (daily reminder) ─▶ [push request] ─▶ FCM (Android) / APNs (iOS) via Godot plugin\n                                                                 └─▶ device token → backend (stores token, sends via FCM/APNs) ⚠ (token is a contract; device OS is a platform difference)",
+  "modifiers": [
+    {"slug": "peripheral-feature", "options": ["A", "B", "C"]},
+    {"slug": "small-data", "options": ["A", "B", "C"]}
+  ],
+  "product_visible": true,
+  "options": [
+    {
+      "id": "A",
+      "name": "Call the Godot FCM/APNs plugin directly from gameplay code",
+      "door": "costly",
+      "simplicity": 5,
+      "blast_radius": "Med · 2 call sites + plugin",
+      "effort": "S · ~1 day",
+      "edges_touched": "2 call sites + plugin + token storage",
+      "tradeoff": "fastest now; plugin API leaks into gameplay and every provider change touches call sites",
+      "claims": [
+        {"text": "nothing new to learn", "dir": "pro", "tags": ["simpler"]},
+        {"text": "FCM/APNs plugin API leaks into gameplay code", "dir": "con", "tags": ["external-dependency"]},
+        {"text": "2 call sites to edit on a provider change", "dir": "con", "tags": ["lock-in"]}
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Push interface (request + token) + FCM/APNs implementation",
+      "door": "two-way",
+      "simplicity": 4,
+      "blast_radius": "Low · 1 interface, 1 impl class",
+      "effort": "S · ~1-2 days",
+      "edges_touched": "2 call sites → 1 interface; token stored behind interface",
+      "tradeoff": "~50 LOC now for a one-file provider switch and clean token handling",
+      "claims": [
+        {"text": "provider swappable in one file", "dir": "pro", "tags": ["swappable"]},
+        {"text": "one new concept (PushService)", "dir": "pro", "w": 2},
+        {"text": "~50 LOC wrapper", "dir": "con", "tags": ["more-code"]},
+        {"text": "depends on FCM/APNs, behind the adapter", "dir": "con", "tags": ["external-dependency"]}
+      ]
+    },
+    {
+      "id": "C",
+      "name": "No-op stub behind the interface (no real push yet)",
+      "door": "two-way",
+      "simplicity": 5,
+      "blast_radius": "Low · 1 interface, stub impl",
+      "effort": "S · ~2h",
+      "edges_touched": "2 call sites → 1 interface; no device token, no backend",
+      "tradeoff": "ships the seam now, defers the actual notification delivery",
+      "claims": [
+        {"text": "seam in place, zero vendor dependency now", "dir": "pro", "tags": ["swappable"]},
+        {"text": "no real notifications until impl added", "dir": "con", "tags": ["deferral"]},
+        {"text": "no device token / backend wiring yet", "dir": "con", "w": 2}
+      ]
+    }
+  ],
+  "scenario": {
+    "title": "A player's friend starts a match; the game should push 'your friend started a match'",
+    "beats": [
+      {
+        "beat": "Happy path (friend starts match)",
+        "outcomes": {
+          "A": ["ok", "plugin sends FCM/APNs"],
+          "B": ["ok", "impl sends FCM/APNs"],
+          "C": ["fail", "no-op, no notification"]
+        }
+      },
+      {
+        "beat": "Device token rotates (OS reinstall)",
+        "outcomes": {
+          "A": ["cost", "token logic in call site"],
+          "B": ["ok", "token handled in impl"],
+          "C": ["fail", "no token at all"]
+        }
+      },
+      {
+        "beat": "Switch FCM to a different provider in 12 months",
+        "outcomes": {
+          "A": ["fail", "edit 2 call sites"],
+          "B": ["ok", "new impl class + 1 line"],
+          "C": ["ok", "new impl class + 1 line"]
+        }
+      },
+      {
+        "beat": "Add a second notification type (daily reward)",
+        "outcomes": {
+          "A": ["cost", "new call site + plugin"],
+          "B": ["ok", "one more interface call"],
+          "C": ["ok", "one more interface call"]
+        }
+      },
+      {
+        "beat": "Roll back the push change",
+        "outcomes": {
+          "A": ["cost", "revert 2 sites"],
+          "B": ["ok", "revert 1 class + 2 calls"],
+          "C": ["ok", "revert 1 stub"]
+        }
+      }
+    ]
+  },
+  "recommendations": [
+    {
+      "option": "B",
+      "why": "▲4 provider swappable + clean token handling for ▼2 code; simplest two-way door, matches CP1/CP9",
+      "give_up": "~50 LOC wrapper and one new concept (PushService)",
+      "exit_path": "swap the impl class for another provider, or drop to a no-op stub, without touching call sites",
+      "flip_if": "a second unrelated system must react to the same push events (then consider a bus, C-style fan-out)",
+      "better_when": "one capability (push) with a swappable provider and a peripheral feature behind an interface",
+      "worse_when": "many systems react to the same event, or the deadline is immovable and business-critical"
+    },
+    {
+      "option": "C",
+      "when": "you want the seam in place now but no real delivery yet (e.g. backend not ready)",
+      "why": "ships the interface with zero vendor dependency, defers delivery",
+      "give_up": "no actual notifications until the real impl is added",
+      "exit_path": "add the FCM/APNs impl class behind the same interface",
+      "flip_if": "notifications are needed for the release, not just the seam"
+    }
+  ],
+  "next_step": "Add a PushService interface (request(type, payload) + register_token()) and an FCM/APNs impl class; wire the 2 call sites (match.gd, daily_reward.gd) to the interface and verify a test notification on one device",
+  "next_step_kind": "implement"
+}
+```
