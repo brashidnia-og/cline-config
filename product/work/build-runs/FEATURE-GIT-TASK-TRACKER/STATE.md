@@ -6,12 +6,12 @@
 
 | Phase | Scope | State |
 |---|---|---|
-| Install | Optional package, host ownership/scopes, dry-run, installer regression coverage | Automated checks passed; native checks pending |
+| Install | Optional package, host ownership/scopes, dry-run, installer regression coverage | Automated checks and native discovery on all six hosts passed |
 | Initialize | Worktree boundary, approval, preservation, reload, serialization and interrupted adoption | Reviewed; 22 CLI fixtures passed |
 | Read | Versioned records, dependency graph, numeric lookup, grouped Markdown board and status | List/next/validate and read-only status fixtures passed |
-| Write | Approved draft creation, status transitions, release evidence, numbering and epic linking | Add and 11 durable status fixtures passed; broader transition coverage and companion writes pending |
-| Resume | Pins, drift verification and bounded checkpoint writes | Installed-copy CLI, clone and custom-root drift fixtures passed; native workflow proof pending |
+| Write | Approved draft creation, status transitions, release evidence, numbering and epic linking | Add, status, release gating, and companion-write fixtures passed |
+| Resume | Pins, drift verification and bounded checkpoint writes | Installed-copy fixtures and native OpenCode custom-root resume passed |
 | Companions | Full/lite author, product and builder workflows; custom-root integration | All main commands and both profiles wired; durable grouping/backfill/recovery and custom-root fixtures passed |
-| Verify | Fresh Qwen worker: actual diff, AC/RG matrix, six native host smoke checks | 281 repository and 179 tracker tests passed on the final candidate. Four native hosts verified; two authentication blockers |
+| Verify | Fresh Qwen worker: actual diff, AC/RG matrix, six native host smoke checks | 281 repository and 179 tracker tests passed; native invocation and nonactivation verified on all six hosts |
 
-Result: PARTIAL. Codex and Claude Code require interactive re-authentication before their native discovery, explicit read and nonactivation probes can run. Keep the six-host release gate open. No commit or push is authorized.
+Result: release verification passed. The final two host checks ran against `29c1b2fbd66543578ec8e1bf74c8bdd9556abc40` in [PR #6](https://github.com/brashidnia-og/cline-config/pull/6). See [ACCEPTANCE.md](ACCEPTANCE.md) for evidence.
