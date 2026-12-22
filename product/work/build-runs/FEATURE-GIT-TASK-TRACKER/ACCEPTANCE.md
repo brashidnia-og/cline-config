@@ -1,6 +1,6 @@
 # Git task tracker acceptance
 
-Baseline: `9f645b99c10a112b99e9ff8569ab0db14ea53a85`. The candidate is a local working-tree diff; test results must identify the diff tested. Installation placement and real host invocation are separate checks.
+Implementation baseline: `9f645b99c10a112b99e9ff8569ab0db14ea53a85`. Evidence below identifies the working-tree fingerprint or commit tested. Installation placement and real host invocation are separate checks.
 
 Installer slice fingerprint: `00ee895ccdbef46dc594ab2c85d00b7c1b766f027956f663935a8e46827cbd8f`, derived from `sha256sum` of `README.md`, `bin/lib/{install-common.sh,opencode-common.sh,multitool.py,optional_skill.py}`, `optional/git-task-tracker/SKILL.md`, and `tests/test_git_task_tracker_install.py` in that order. Qwen4 ran `python -m unittest discover -s tests -p <test-file> -v` for the three installer suites below (all exit 0); the lead reviewed the actual diff, assertions, and results.
 
@@ -12,8 +12,8 @@ Recheck after installer and start-reference repairs: fingerprint `e0e358d192c29c
 
 | AC/RG ID | Feature | Status | Evidence path/command | Revision | Notes |
 |---|---|---|---|---|---|
-| AC-01 | Opt-in installation | BLOCKED_EXTERNAL | Installation fixtures and native probes | Recheck and independent review fingerprints | Cline, Cursor, Hermes and OpenCode ran an installed skill. Codex and Claude Code authentication blocked their smokes. |
-| AC-02 | Explicit intent | BLOCKED_EXTERNAL | Native ordinary/mention and explicit read probes | Recheck and independent review fingerprints | No tracker changes observed on the four runnable hosts. Codex and Claude Code remain unverified. |
+| AC-01 | Opt-in installation | VERIFIED | Installation fixtures and six native invocation probes | Recheck fingerprint and `29c1b2fbd66543578ec8e1bf74c8bdd9556abc40` | The disposable installer and native probes proved the last two hosts used their own project-installed copies. |
+| AC-02 | Explicit intent | VERIFIED | Native ordinary/mention and explicit read probes on all six hosts | Recheck fingerprint and `29c1b2fbd66543578ec8e1bf74c8bdd9556abc40` | Codex and Claude Code also answered ordinary coding requests and requests with a passing tracker mention without loading the skill, running tracker commands, or changing the fixture. |
 | AC-03 | Preview/apply/idempotence | VERIFIED | Init CLI fixture compares bytes, modes, Git metadata and index | Init slice fingerprint | Exact advertised apply and byte/time-stable no-op. |
 | AC-04 | In-place adoption | VERIFIED | Init and reinstall fixtures | Init slice fingerprint | CRLF, existing README/board, legacy records, checkpoints and user edits. |
 | AC-05 | Worktree boundary | VERIFIED | Worktree and init CLI fixtures | Init slice fingerprint | Activation conflicts, unsafe targets, linked worktree isolation. |
@@ -46,11 +46,15 @@ Recheck after installer and start-reference repairs: fingerprint `e0e358d192c29c
 | Cursor | 2026.11.13-eacade1 | CLI trace found the installed skill and invoked the `.agents/skills` copy with an available model; no tracker writes in any probe. |
 | Hermes | 0.23.5 | Explicit `list` returned the expected installed-skill output; no tracker writes in ordinary/mention probes. Headless output did not expose the loading trace. |
 | OpenCode | 2.4.3 | Final hermetic trace showed native `@git-task-tracker` load from the installed project `.opencode/skills` package and execution of its `list` CLI. Ordinary/mention probes did not load the skill or change the fixture. |
-| Codex | 0.161.0 | Unverified: CLI token refresh failed (401). |
-| Claude Code | 2.1.329 | Unverified: expired OAuth session could not refresh. |
+| Codex | 0.177.4 | Registered the `.agents/skills` copy in the native prompt catalog. `codex exec` read the registered skill and ran its `list` command, returning the fixture record without writes. |
+| Claude Code | 2.1.329 | `/git-task-tracker` resolved and loaded the `.claude/skills` copy. The tool trace shows `list` returning the fixture record without writes. The host rejected model-initiated loading because `disable-model-invocation` was set. |
+
+The 2026-12-15 Codex and Claude Code retries used the actual installer from commit `29c1b2fbd66543578ec8e1bf74c8bdd9556abc40` in a disposable HOME and Git repository. Authentication worked on both hosts. The installer used `--project <fixture> --with-git-task-tracker --skip-mcp --skip-opencode --skip-hermes`; both destination copies carried the ownership marker. The reviewer confirmed the installed `tracker.py list` tool call, unique fixture record, and unchanged Git and filesystem snapshot for each accepted explicit run.
+
+For nonactivation, each host explained a Python fixture's closure behavior and, in a separate session with a passing tracker mention, a fixture's floating-point behavior. All four sessions exited 0 with correct answers and unchanged tree and index snapshots. Neither host loaded the tracker skill or ran its CLI. Claude Code did a read-only text search after the mention. An earlier Claude Code probe with an unset configuration directory wrote runtime files only inside the disposable fixture; it was discarded and rerun with isolation. The real settings and credential files were unchanged.
 
 The final hermetic OpenCode custom-root smoke verified native skill loading, a no-write draft preview, separate approval of the exact token, a native builder preflight and a native read-only resume. Readiness, start, and checkpoint publication were set up by the reviewer using the installed companion and tracker CLIs in the fixture. Unsupported/corrupted tokens failed without creating a record.
 
 The first native pass had real configuration side effects: the installer refreshed OpenCode config, Codex wrote back to its config, and the installer synced an existing Hermes profile skill. These were outside the intended disposable fixture. Later isolated reruns verified before/after real configuration hashes matched.
 
-**Release result: PARTIAL.** Local implementation and automated acceptance are verified. The six-host gate remains open until Codex and Claude Code can authenticate and complete their native discovery, explicit read, and nonactivation probes.
+**Release verification: PASSED.** All six hosts have installed-package invocation and nonactivation evidence. All AC and RG rows are verified; release publication is separate.
